@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">PixGo</string>
+    <string name="transfer_cancel">キャンセル</string>
+    <string name="notification_channel">ファイル転送</string>
+    <string name="notification_channel_description">転送状況を表示します</string>
+    <string name="transfer_complete_notification">転送が完了しました</string>
+    <string name="transfer_failed_notification">転送に失敗しました</string>
+    <string name="transfer_cancelling_notification">キャンセル中…</string>
+    <string name="transfer_cancelled_notification">キャンセルしました</string>
+    <string name="transfer_paused_notification">転送を一時停止しました</string>
+    <string name="transfer_notification_title">PixGo ファイル転送</string>
+    <string name="transfer_processing_file">%s を処理中</string>
+    <string name="transfer_progress_percent">進捗 %d%%</string>
+    <string name="transfer_preparing">転送準備中</string>
+    <string name="ftp_notification_title">PixGo FTP 受信</string>
+    <string name="ftp_notification_waiting">FTP 受信はバックグラウンド実行中</string>
+    <string name="ftp_notification_receiving">%1$s 受信中 · %2$s · %3$s/s</string>
+    <plurals name="ftp_notification_received">
+        <item quantity="other">%1$d 件のファイルを受信済み · %2$s</item>
+    </plurals>
+    <string name="ftp_notification_stop">受信を停止</string>
+    <string name="transfer_error_no_files">転送ファイルが未選択です。</string>
+    <string name="transfer_error_already_imported">取り込み済みです。</string>
+    <string name="transfer_error_connect_camera">先にカメラを接続してください。</string>
+    <string name="transfer_error_storage_insufficient">容量不足。必要 %1$s、空き %2$s。</string>
+    <string name="transfer_batch_label">一括ファイル転送</string>
+    <string name="transfer_error_queue_connect_camera">キュー続行前にカメラを接続してください。</string>
+    <string name="transfer_error_finalization_failed">転送完了、取り込み最終処理に失敗。</string>
+    <string name="transfer_error_unrecoverable">自動復旧できません。</string>
+</resources>

@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">PixGo</string>
+    <string name="transfer_cancel">Cancel</string>
+    <string name="notification_channel">File transfer</string>
+    <string name="notification_channel_description">Shows transfer progress</string>
+    <string name="transfer_complete_notification">Transfer complete</string>
+    <string name="transfer_failed_notification">Transfer failed</string>
+    <string name="transfer_cancelling_notification">Cancelling…</string>
+    <string name="transfer_cancelled_notification">Cancelled</string>
+    <string name="transfer_paused_notification">Transfer paused</string>
+    <string name="transfer_notification_title">PixGo file transfer</string>
+    <string name="transfer_processing_file">Process %s</string>
+    <string name="transfer_progress_percent">Progress %d%%</string>
+    <string name="transfer_preparing">Preparing</string>
+    <string name="ftp_notification_title">PixGo FTP receive</string>
+    <string name="ftp_notification_waiting">FTP receive running in background</string>
+    <string name="ftp_notification_receiving">Receiving %1$s · %2$s · %3$s/s</string>
+    <plurals name="ftp_notification_received">
+        <item quantity="one">Received %1$d file · %2$s</item>
+        <item quantity="other">Received %1$d files · %2$s</item>
+    </plurals>
+    <string name="ftp_notification_stop">Stop receiving</string>
+    <string name="transfer_error_no_files">No files selected.</string>
+    <string name="transfer_error_already_imported">Files already imported.</string>
+    <string name="transfer_error_connect_camera">Connect a camera first.</string>
+    <string name="transfer_error_storage_insufficient">Low storage. Need %1$s, free %2$s.</string>
+    <string name="transfer_batch_label">Batch file transfer</string>
+    <string name="transfer_error_queue_connect_camera">Connect a camera to continue queue.</string>
+    <string name="transfer_error_finalization_failed">Transfer done; import finalize failed.</string>
+    <string name="transfer_error_unrecoverable">Cannot auto-recover this transfer.</string>
+</resources>

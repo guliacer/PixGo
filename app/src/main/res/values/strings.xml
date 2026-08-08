@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">PixGo</string>
+    <string name="transfer_cancel">取消</string>
+    <string name="notification_channel">文件传输</string>
+    <string name="notification_channel_description">显示传输进度</string>
+    <string name="transfer_complete_notification">传输完成</string>
+    <string name="transfer_failed_notification">传输失败</string>
+    <string name="transfer_cancelling_notification">取消中…</string>
+    <string name="transfer_cancelled_notification">已取消</string>
+    <string name="transfer_paused_notification">传输已暂停</string>
+    <string name="transfer_notification_title">PixGo 文件传输</string>
+    <string name="transfer_processing_file">处理 %s</string>
+    <string name="transfer_progress_percent">进度 %d%%</string>
+    <string name="transfer_preparing">准备传输</string>
+    <string name="ftp_notification_title">PixGo FTP 接收</string>
+    <string name="ftp_notification_waiting">FTP 接收后台运行中</string>
+    <string name="ftp_notification_receiving">正在接收 %1$s · %2$s · %3$s/s</string>
+    <plurals name="ftp_notification_received">
+        <item quantity="one">已接收 %1$d 个文件 · %2$s</item>
+        <item quantity="other">已接收 %1$d 个文件 · %2$s</item>
+    </plurals>
+    <string name="ftp_notification_stop">停止接收</string>
+    <string name="transfer_error_no_files">未选择传输文件。</string>
+    <string name="transfer_error_already_imported">所选文件已导入。</string>
+    <string name="transfer_error_connect_camera">请先连接相机。</string>
+    <string name="transfer_error_storage_insufficient">空间不足，需 %1$s，可用 %2$s。</string>
+    <string name="transfer_batch_label">批量文件传输</string>
+    <string name="transfer_error_queue_connect_camera">请先连接相机以继续队列。</string>
+    <string name="transfer_error_finalization_failed">传输完成，但导入收尾失败。</string>
+    <string name="transfer_error_unrecoverable">无法自动恢复此传输。</string>
+</resources>

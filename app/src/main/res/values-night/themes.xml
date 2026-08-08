@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PixGo" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/morandi_sage_90</item>
+        <item name="colorOnPrimary">@color/morandi_ink_10</item>
+        <item name="colorSecondary">@color/morandi_clay_90</item>
+        <item name="colorOnSecondary">@color/morandi_ink_10</item>
+        <item name="colorError">@color/morandi_red_90</item>
+        <item name="android:colorBackground">@color/dark_background</item>
+        <item name="colorOnBackground">@color/morandi_surface_99</item>
+        <item name="colorSurface">@color/dark_surface</item>
+        <item name="colorOnSurface">@color/morandi_surface_99</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+
+    <style name="Theme.PixGo.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/dark_surface</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_transparent</item>
+        <item name="windowSplashScreenAnimationDuration">0</item>
+        <item name="postSplashScreenTheme">@style/Theme.PixGo</item>
+    </style>
+</resources>

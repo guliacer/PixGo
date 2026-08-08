@@ -1,0 +1,643 @@
+package com.pixgo.app.ui.navigation
+
+import com.pixgo.app.core.connection.BatteryOptimizationGuide
+import com.pixgo.app.core.connection.CameraInfo
+import com.pixgo.app.core.connection.ConnectionManager
+import com.pixgo.app.core.connection.ConnectionState
+import com.pixgo.app.core.connection.ConnectionType
+import com.pixgo.app.core.connection.toConnectionTypeOrNull
+import com.pixgo.app.core.connection.toStorageValue
+import com.pixgo.app.core.connection.TroubleshootResult
+import com.pixgo.app.core.connection.usb.UsbConnectionInspector
+import com.pixgo.app.core.connection.usb.supportsUsbFileTransferTransport
+import com.pixgo.app.core.logging.AppLogger
+import com.pixgo.app.core.permission.PermissionManager
+import com.pixgo.app.service.TransferService
+import com.pixgo.app.ui.screens.BatteryOptimizationScreen
+import com.pixgo.app.ui.screens.CacheClearScreen
+import com.pixgo.app.ui.screens.ConnectionTroubleshootScreen
+import com.pixgo.app.ui.screens.FeedbackScreen
+import com.pixgo.app.ui.screens.FileBrowserScreen
+import com.pixgo.app.ui.screens.FtpConnectScreen
+import com.pixgo.app.ui.screens.HomeScreen
+import com.pixgo.app.ui.screens.OnboardingScreen
+import com.pixgo.app.ui.screens.LogViewerScreen
+import com.pixgo.app.ui.screens.PermissionScreen
+import com.pixgo.app.ui.screens.PhotoViewerScreen
+import com.pixgo.app.ui.screens.SceneSelectScreen
+import com.pixgo.app.ui.screens.SettingsScreen
+import com.pixgo.app.ui.screens.TransferHistoryScreen
+import com.pixgo.app.ui.screens.TransferScreen
+import com.pixgo.app.ui.screens.VideoPreviewScreen
+import com.pixgo.app.core.file.CameraFile
+import com.pixgo.app.viewmodel.FileBrowserViewModel
+import com.pixgo.app.viewmodel.HomeViewModel
+import com.pixgo.app.viewmodel.ConnectionTroubleshootViewModel
+import com.pixgo.app.viewmodel.FtpConnectViewModel
+import com.pixgo.app.viewmodel.LogViewerViewModel
+import com.pixgo.app.viewmodel.SettingsViewModel
+import com.pixgo.app.viewmodel.PhotoViewerViewModel
+import com.pixgo.app.viewmodel.TransferHistoryViewModel
+import com.pixgo.app.viewmodel.TransferViewModel
+import com.pixgo.app.ui.components.LocalPixGoAdaptiveLayoutOverride
+import com.pixgo.app.ui.components.resolvePixGoAdaptiveLayout
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.NavController
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import kotlin.math.roundToInt
+
+@Composable
+fun PixGoApp(
+    permissionManager: PermissionManager,
+    batteryOptimizationGuide: BatteryOptimizationGuide,
+    connectionManager: ConnectionManager,
+    onNavControllerCreated: (NavController) -> Unit = {},
+    appLogger: AppLogger,
+    onboardingCompleted: Boolean = true,
+    onOnboardingCompleted: () -> Unit = {},
+    initialScreen: String? = null
+) {
+    val navController = rememberNavController()
+    onNavControllerCreated(navController)
+    val activeConnectionState by connectionManager.connectionState.collectAsState()
+    var selectedCamera by remember { mutableStateOf<CameraInfo?>(null) }
+    var pendingTroubleshootResult by remember { mutableStateOf<TroubleshootResult?>(null) }
+    var lastTroubleshootMessage by remember { mutableStateOf("") }
+    var pendingTransferFiles by remember { mutableStateOf<List<CameraFile>>(emptyList()) }
+    var hasNavigatedOnConnect by remember { mutableStateOf(false) }
+
+    val startDestination = resolveStartDestination(
+        hasAllPermissionsGranted = permissionManager.isAllPermissionsGranted(),
+        onboardingCompleted = onboardingCompleted
+    )
+
+    LaunchedEffect(initialScreen) {
+        val targetRoute = when (initialScreen) {
+            TransferService.SCREEN_TRANSFER_HISTORY -> TransferHistoryRoute
+            TransferService.SCREEN_FTP_RECEIVER -> FtpBrowserRoute
+            else -> null
+        }
+        if (targetRoute != null) {
+            navController.navigate(targetRoute) {
+                popUpTo(startDestination) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    LaunchedEffect(activeConnectionState) {
+        selectedCamera = resolveNavigationSelectedCamera(
+            currentSelection = selectedCamera,
+            connectionState = activeConnectionState
+        )
+        appLogger.info("PixGoApp", "activeConnectionState changed: ${activeConnectionState::class.simpleName}, hasNavigated=$hasNavigatedOnConnect, currentRoute=${navController.currentDestination?.route}")
+        when (activeConnectionState) {
+            is ConnectionState.Connecting -> {
+                hasNavigatedOnConnect = false
+            }
+            is ConnectionState.Connected -> {
+                val state = activeConnectionState as ConnectionState.Connected
+                selectedCamera = state.cameraInfo
+                hasNavigatedOnConnect = false
+            }
+            is ConnectionState.Disconnected -> {
+                hasNavigatedOnConnect = false
+            }
+            is ConnectionState.Error -> {
+                hasNavigatedOnConnect = false
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
+        val availableWidthDp = maxWidth.value.roundToInt().coerceAtLeast(1)
+        val availableHeightDp = maxHeight.value.roundToInt().coerceAtLeast(1)
+        val adaptiveLayout = resolvePixGoAdaptiveLayout(
+            screenWidthDp = availableWidthDp,
+            screenHeightDp = availableHeightDp
+        )
+
+        CompositionLocalProvider(
+            LocalPixGoAdaptiveLayoutOverride provides adaptiveLayout
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination
+            ) {
+        composable<OnboardingRoute> {
+            OnboardingScreen(
+                onDone = {
+                    navController.finishOnboarding(
+                        permissionManager = permissionManager,
+                        onOnboardingCompleted = onOnboardingCompleted
+                    )
+                },
+                onSkip = {
+                    navController.finishOnboarding(
+                        permissionManager = permissionManager,
+                        onOnboardingCompleted = onOnboardingCompleted
+                    )
+                }
+            )
+        }
+
+        composable<PermissionRoute> {
+            PermissionScreen(
+                onPermissionsGranted = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(HomeRoute) {
+                            popUpTo(PermissionRoute) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                },
+                permissionManager = permissionManager
+            )
+        }
+
+        composable<HomeRoute> {
+            val homeViewModel: HomeViewModel = hiltViewModel()
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            val transferHistoryViewModel: TransferHistoryViewModel = hiltViewModel()
+            val settings by settingsViewModel.settings.collectAsState()
+            val connectionState by homeViewModel.connectionState.collectAsState()
+            val recentSavedImages by transferHistoryViewModel.recentSavedImages.collectAsState()
+            val historyThumbnailBitmaps = transferHistoryViewModel.thumbnailBitmaps
+
+            LaunchedEffect(Unit) {
+                homeViewModel.discoverCameras()
+                transferHistoryViewModel.refreshRecentSavedImages()
+            }
+
+            HomeScreen(
+                homeViewModel = homeViewModel,
+                onCameraSelect = { camera ->
+                    selectedCamera = camera
+                    try {
+                        navController.navigateToConnectedDestination(
+                            cameraAddress = resolveActiveCameraAddress(
+                                selectedCamera = camera,
+                                connectedState = connectionState as? ConnectionState.Connected
+                            ),
+                            connectionType = (connectionState as? ConnectionState.Connected)?.type ?: camera.type
+                        )
+                    } catch (e: Exception) {
+                        appLogger.warning(
+                            "PixGoApp",
+                            "onCameraSelect navigate failed: ${e.message}"
+                        )
+                    }
+                },
+                onPermissionCheckClick = { navController.navigate(PermissionRoute) },
+                onTutorialClick = { navController.navigate(OnboardingRoute) },
+                onSettingsClick = { navController.navigate(SettingsRoute) },
+                onTransferHistoryClick = { navController.navigate(TransferHistoryRoute) },
+                onFtpClick = { navController.navigate(FtpBrowserRoute) },
+                downloadedImages = recentSavedImages,
+                downloadedThumbnailBitmaps = historyThumbnailBitmaps,
+                onDownloadedThumbnailVisible = transferHistoryViewModel::requestThumbnail,
+                onDownloadedImageClick = { file ->
+                    transferHistoryViewModel.openRecentSavedImage(file.path)?.let { request ->
+                        navController.navigate(PhotoViewerRoute(fileUri = request.filePath))
+                    }
+                },
+                settings = settings
+            )
+
+            LaunchedEffect(connectionState) {
+                val state = connectionState
+                if (state is ConnectionState.Error && state.troubleshootResult != null && state.message != lastTroubleshootMessage) {
+                    pendingTroubleshootResult = state.troubleshootResult
+                    lastTroubleshootMessage = state.message
+                    navController.navigate(ConnectionTroubleshootRoute)
+                }
+            }
+        }
+
+        composable<FileBrowserRoute> { entry ->
+            val fileBrowserViewModel: FileBrowserViewModel = hiltViewModel()
+            val connectionState by connectionManager.connectionState.collectAsState()
+            val currentConnectionState = connectionState
+            val connectedState = currentConnectionState as? ConnectionState.Connected
+            val route = entry.toRoute<FileBrowserRoute>()
+            val connType = resolveFileBrowserConnectionType(
+                connectionState = currentConnectionState,
+                routeConnectionType = route.connectionType
+            )
+            val device = connectedState?.device
+            val routeCameraId = route.cameraId
+                .let { if (it == EMPTY_CAMERA_ID) "" else it }
+            val cameraId = resolveFileBrowserCameraId(
+                selectedCamera = selectedCamera,
+                connectedState = connectedState,
+                routeCameraId = routeCameraId
+            )
+            val isBrowseReady = resolveFileBrowserAvailability(
+                connectedState = connectedState,
+                cameraId = cameraId
+            )
+            appLogger.info(
+                "PixGoApp",
+                "FileBrowser state: cameraId=$cameraId connType=$connType device=${device?.let { "${it::class.simpleName}@${(it as? android.hardware.usb.UsbDevice)?.deviceName}" } ?: "null"} isBrowseReady=$isBrowseReady connectedState=${connectedState?.let { "Connected(type=${it.type})" } ?: "null"}"
+            )
+            val previewSourceType = (connType ?: ConnectionType.USB).toStorageValue()
+            val previewSourceCameraAddress = resolvePreviewSourceCameraAddress(
+                connectionType = connType ?: ConnectionType.USB,
+                connectedState = connectedState,
+                cameraId = cameraId
+            )
+
+            FileBrowserScreen(
+                viewModel = fileBrowserViewModel,
+                cameraId = cameraId,
+                connectionType = connType ?: ConnectionType.USB,
+                isBrowseReady = isBrowseReady,
+                device = device,
+                onFileSelect = { file ->
+                    fileBrowserViewModel.preparePhotoViewerSession()
+                    navController.navigate(
+                        PhotoViewerRoute(
+                            fileUri = file.path,
+                            sourceConnectionType = file.sourceConnectionType.ifBlank { previewSourceType },
+                            sourceCameraAddress = file.sourceCameraAddress.ifBlank { previewSourceCameraAddress }
+                        )
+                    )
+                },
+                onTransferClick = { files ->
+                    pendingTransferFiles = files
+                    navController.navigate(TransferRoute)
+                },
+                onVideoPreview = { file ->
+                    navController.navigate(
+                        VideoPreviewRoute(
+                            videoUri = file.path,
+                            sourceConnectionType = file.sourceConnectionType.ifBlank { previewSourceType },
+                            sourceCameraAddress = file.sourceCameraAddress.ifBlank { previewSourceCameraAddress },
+                            fileSize = file.size
+                        )
+                    )
+                },
+                onBackClick = {
+                    appLogger.info("PixGoApp", "FileBrowser onBackClick, currentRoute=${navController.currentDestination?.route}")
+                    navController.safeNavigateToHome(appLogger, "FileBrowser")
+                },
+                onSettingsClick = { navController.navigate(SettingsRoute) },
+                onHomeClick = {
+                    navController.popBackStack(HomeRoute, inclusive = false)
+                }
+            )
+
+            LaunchedEffect(cameraId, connType, device, isBrowseReady) {
+                appLogger.info("PixGoApp", "FileBrowser LaunchedEffect: cameraId=$cameraId connType=$connType device=${device?.let { "${it::class.simpleName}" } ?: "null"} isBrowseReady=$isBrowseReady")
+                if (isBrowseReady) {
+                    fileBrowserViewModel.browseFiles(
+                        cameraId = cameraId,
+                        connectionType = connType ?: ConnectionType.USB,
+                        device = device
+                    )
+                } else {
+                    fileBrowserViewModel.clearBrowseState()
+                }
+            }
+        }
+
+        composable<TransferRoute> {
+            val transferViewModel: TransferViewModel = hiltViewModel()
+
+            LaunchedEffect(pendingTransferFiles) {
+                if (pendingTransferFiles.isNotEmpty()) {
+                    transferViewModel.startTransfer(pendingTransferFiles)
+                    pendingTransferFiles = emptyList()
+                }
+            }
+
+            TransferScreen(
+                viewModel = transferViewModel,
+                onBackClick = {
+                    navController.safePopBackStackOrHome(appLogger, "Transfer")
+                }
+            )
+        }
+
+        composable<SettingsRoute> {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            SettingsScreen(
+                viewModel = settingsViewModel,
+                onBackClick = {
+                    navController.safePopBackStack(appLogger, "Settings")
+                },
+                onBatteryOptimizationClick = { navController.navigate(BatteryOptimizationRoute) },
+                onCacheClearClick = { navController.navigate(CacheClearRoute) },
+                onFeedbackClick = { navController.navigate(FeedbackRoute) }
+            )
+        }
+
+        composable<SceneSelectRoute> {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            val selectedSceneId by settingsViewModel.selectedSceneId.collectAsState()
+            SceneSelectScreen(
+                settingsViewModel = settingsViewModel,
+                currentSceneId = selectedSceneId,
+                onBackClick = {
+                    navController.safePopBackStack(appLogger, "SceneSelect")
+                }
+            )
+        }
+
+        composable<TransferHistoryRoute> {
+            val transferHistoryViewModel: TransferHistoryViewModel = hiltViewModel()
+            TransferHistoryScreen(
+                viewModel = transferHistoryViewModel,
+                onBackClick = {
+                    navController.safePopBackStack(appLogger, "TransferHistory")
+                },
+                onPreviewOpen = { request ->
+                    navController.navigate(
+                        PhotoViewerRoute(fileUri = request.filePath)
+                    )
+                }
+            )
+        }
+
+        composable<PhotoViewerRoute> {
+            val photoViewerViewModel: PhotoViewerViewModel = hiltViewModel()
+            PhotoViewerScreen(
+                viewModel = photoViewerViewModel,
+                onBackClick = {
+                    navController.safePopBackStack(appLogger, "PhotoViewer")
+                }
+            )
+        }
+
+        composable<VideoPreviewRoute> { entry ->
+            val route = entry.toRoute<VideoPreviewRoute>()
+            VideoPreviewScreen(
+                sourcePath = route.videoUri,
+                sourceConnectionType = route.sourceConnectionType,
+                sourceCameraAddress = route.sourceCameraAddress,
+                expectedSize = route.fileSize,
+                onBackClick = {
+                    navController.safePopBackStack(appLogger, "VideoPreview")
+                }
+            )
+        }
+
+        composable<BatteryOptimizationRoute> {
+            BatteryOptimizationScreen(
+                guide = batteryOptimizationGuide,
+                onBackClick = {
+                    navController.safePopBackStack(appLogger, "BatteryOptimization")
+                }
+            )
+        }
+
+        composable<CacheClearRoute> {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            CacheClearScreen(
+                navController = navController,
+                viewModel = settingsViewModel
+            )
+        }
+
+        composable<FeedbackRoute> {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            FeedbackScreen(
+                navController = navController,
+                viewModel = settingsViewModel
+            )
+        }
+
+        composable<ConnectionTroubleshootRoute> {
+            val troubleshootViewModel: ConnectionTroubleshootViewModel = hiltViewModel()
+            val connectionState by connectionManager.connectionState.collectAsState()
+
+            LaunchedEffect(connectionState) {
+                val state = connectionState
+                if (state is ConnectionState.Connected) {
+                    pendingTroubleshootResult = null
+                    navController.navigateToConnectedDestination(
+                        cameraAddress = resolveActiveCameraAddress(
+                            selectedCamera = state.cameraInfo,
+                            connectedState = state
+                        ),
+                        connectionType = state.type,
+                        popUpTo = ConnectionTroubleshootRoute
+                    )
+                } else if (state is ConnectionState.Error && state.troubleshootResult != null) {
+                    pendingTroubleshootResult = state.troubleshootResult
+                }
+            }
+
+            pendingTroubleshootResult?.let { result ->
+                ConnectionTroubleshootScreen(
+                    initialResult = result,
+                    viewModel = troubleshootViewModel,
+                    onBackClick = {
+                        navController.safePopBackStack(appLogger, "ConnectionTroubleshoot")
+                    },
+                    onViewLogsClick = { navController.navigate(LogViewerRoute) }
+                )
+            }
+        }
+
+        composable<FtpBrowserRoute> {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            val ftpConnectViewModel: FtpConnectViewModel = hiltViewModel()
+            val settings by settingsViewModel.settings.collectAsState()
+
+            FtpConnectScreen(
+                savePath = settings.savePath,
+                viewModel = ftpConnectViewModel,
+                onBackClick = {
+                    navController.safePopBackStack(appLogger, "FtpConnect")
+                },
+                onPreviewOpen = { filePath ->
+                    navController.navigate(PhotoViewerRoute(fileUri = filePath))
+                }
+            )
+        }
+
+        composable<LogViewerRoute> {
+            val logViewerViewModel: LogViewerViewModel = hiltViewModel()
+            LogViewerScreen(
+                viewModel = logViewerViewModel,
+                onBackClick = {
+                    navController.safePopBackStack(appLogger, "LogViewer")
+                },
+                onFeedbackClick = { navController.navigate(FeedbackRoute) }
+            )
+        }
+
+            }
+        }
+    }
+}
+
+internal fun resolveActiveCameraAddress(
+    selectedCamera: CameraInfo?,
+    connectedState: ConnectionState.Connected?
+): String {
+    return connectedState?.cameraInfo?.address
+        ?.takeIf { it.isNotBlank() }
+        ?: selectedCamera?.address
+            ?.takeIf { it.isNotBlank() }
+        ?: (connectedState?.device as? android.hardware.usb.UsbDevice)?.deviceName
+            .orEmpty()
+}
+
+internal fun resolveStartDestination(
+    hasAllPermissionsGranted: Boolean,
+    onboardingCompleted: Boolean = true
+): Any {
+    return resolvePostOnboardingDestination(hasAllPermissionsGranted)
+}
+
+internal fun resolvePostOnboardingDestination(hasAllPermissionsGranted: Boolean): Any {
+    return if (hasAllPermissionsGranted) HomeRoute else PermissionRoute
+}
+
+private fun NavController.finishOnboarding(
+    permissionManager: PermissionManager,
+    onOnboardingCompleted: () -> Unit
+) {
+    onOnboardingCompleted()
+    if (popBackStack()) return
+    navigate(resolvePostOnboardingDestination(permissionManager.isAllPermissionsGranted())) {
+        popUpTo(OnboardingRoute) { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+internal fun resolveFileBrowserCameraId(
+    selectedCamera: CameraInfo?,
+    connectedState: ConnectionState.Connected?,
+    routeCameraId: String
+): String {
+    return resolveActiveCameraAddress(
+        selectedCamera = selectedCamera,
+        connectedState = connectedState
+    ).ifBlank { routeCameraId }
+}
+
+internal fun resolveFileBrowserConnectionType(
+    connectionState: ConnectionState,
+    routeConnectionType: String
+): ConnectionType? {
+    return when (connectionState) {
+        is ConnectionState.Connected -> connectionState.type
+        is ConnectionState.Connecting -> connectionState.type
+        ConnectionState.Disconnected,
+        is ConnectionState.Error -> routeConnectionType.toConnectionTypeOrNull()
+    }
+}
+
+internal fun resolvePreviewSourceCameraAddress(
+    connectionType: ConnectionType,
+    connectedState: ConnectionState.Connected?,
+    cameraId: String
+): String {
+    if (connectionType != ConnectionType.USB) return cameraId.trim()
+    return resolveActiveCameraAddress(
+        selectedCamera = connectedState?.cameraInfo,
+        connectedState = connectedState
+    ).ifBlank { cameraId.trim() }
+}
+
+internal fun resolveFileBrowserAvailability(
+    connectedState: ConnectionState.Connected?,
+    cameraId: String
+): Boolean {
+    val connectionType = connectedState?.type ?: return false
+    return when (connectionType) {
+        ConnectionType.USB -> {
+            val usbDevice = connectedState.device as? android.hardware.usb.UsbDevice
+                ?: return true
+            UsbConnectionInspector.inspect(
+                device = usbDevice,
+                permissionGranted = true
+            ).supportsUsbFileTransferTransport()
+        }
+        else -> false
+    }
+}
+
+internal fun resolveConnectedCameraSelection(connectionState: ConnectionState): CameraInfo? {
+    return (connectionState as? ConnectionState.Connected)?.cameraInfo
+}
+
+internal fun resolveNavigationSelectedCamera(
+    currentSelection: CameraInfo?,
+    connectionState: ConnectionState
+): CameraInfo? {
+    return when (connectionState) {
+        is ConnectionState.Connected -> connectionState.cameraInfo
+        is ConnectionState.Connecting -> currentSelection
+        ConnectionState.Disconnected -> null
+        is ConnectionState.Error -> null
+    }
+}
+
+internal fun NavController.safeNavigateToHome(appLogger: AppLogger, tag: String) {
+    try {
+        if (!popBackStack(HomeRoute, inclusive = false)) {
+            try {
+                navigate(HomeRoute) {
+                    popUpTo(HomeRoute) { inclusive = false }
+                    launchSingleTop = true
+                }
+            } catch (_: Exception) {
+                appLogger.warning(tag, "navigate to Home failed")
+            }
+        }
+    } catch (_: Exception) {
+        appLogger.warning(tag, "popBackStack exception")
+    }
+}
+
+internal fun NavController.safePopBackStack(appLogger: AppLogger, tag: String) {
+    try {
+        popBackStack()
+    } catch (_: Exception) {
+        appLogger.warning(tag, "popBackStack exception")
+    }
+}
+
+internal fun NavController.safePopBackStackOrHome(appLogger: AppLogger, tag: String) {
+    try {
+        if (!popBackStack()) {
+            safeNavigateToHome(appLogger, tag)
+        }
+    } catch (_: Exception) {
+        appLogger.warning(tag, "popBackStack exception")
+        safeNavigateToHome(appLogger, tag)
+    }
+}
+
+internal fun NavController.navigateToConnectedDestination(
+ cameraAddress: String,
+ connectionType: ConnectionType? = null,
+ popUpTo: Any = HomeRoute
+) {
+  navigate(
+      FileBrowserRoute(
+          cameraId = cameraAddress,
+          connectionType = connectionType.toStorageValue()
+      )
+  ) {
+  popUpTo(popUpTo) { inclusive = popUpTo != HomeRoute }
+  launchSingleTop = true
+  }
+}

@@ -1,0 +1,14 @@
+<resources>
+    <color name="morandi_sage_40">#FF7E9480</color>
+    <color name="morandi_sage_90">#FFE7EFE5</color>
+    <color name="morandi_clay_40">#FFA58F82</color>
+    <color name="morandi_clay_90">#FFF0E3DB</color>
+    <color name="morandi_red_40">#FFB17A74</color>
+    <color name="morandi_red_90">#FFF8DEDA</color>
+    <color name="morandi_ink_10">#FF3F3B37</color>
+    <color name="morandi_surface_95">#FFF6F1EA</color>
+    <color name="morandi_surface_99">#FFFDF9F4</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="dark_background">#FF1A1816</color>
+    <color name="dark_surface">#FF211F1C</color>
+</resources>
