@@ -86,34 +86,110 @@ else
     ERRORS=$((ERRORS + 1))
 fi
 
-# 7. 尝试构建 Release（可选，如果签名配置正确）
+# 7. 尝试构建 Release（必须；对外包只能来自 release 产物）
 echo "7️⃣  验证 Release 构建..."
+RELEASE_APK=""
 if ./gradlew assembleRelease --console=plain >/tmp/pixgo-release.log 2>&1; then
     echo "   ✅ Release 构建成功"
 
-    # 检查 APK 文件（release 输出名可能是 app-release / app-release-unsigned）
-    APK_PATH=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
-    if [ -n "$APK_PATH" ]; then
-        APK_SIZE=$(du -h "$APK_PATH" | cut -f1)
-        echo "   📦 APK 已生成: $APK_PATH ($APK_SIZE)"
-
-        # 检查 APK 大小（警告如果超过 50MB）
-        APK_SIZE_MB=$(du -m "$APK_PATH" | cut -f1)
-        if [ "$APK_SIZE_MB" -gt 50 ]; then
-            echo "   ⚠️  APK 体积较大: ${APK_SIZE_MB}MB"
-            WARNINGS=$((WARNINGS + 1))
-        fi
+    # 只认 release/ 目录；忽略 debug 输出（历史事故：误传 ~44MB debug 包）
+    RELEASE_APK=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+    if [ -n "$RELEASE_APK" ]; then
+        APK_SIZE=$(du -h "$RELEASE_APK" | cut -f1)
+        echo "   📦 Release APK: $RELEASE_APK ($APK_SIZE)"
     else
-        echo "   ⚠️  APK 未找到"
+        echo "   ❌ Release 目录下未找到 APK（app/build/outputs/apk/release/）"
+        ERRORS=$((ERRORS + 1))
+    fi
+else
+    echo "   ❌ Release 构建失败（见 /tmp/pixgo-release.log；无 keystore 时应仍产出 unsigned release）"
+    ERRORS=$((ERRORS + 1))
+fi
+
+# 8. 发布包形态门禁（禁止 debug / 未 minify 包上架）
+#    基线：V1.0.0/V1.0.1 minify+shrink ≈ 7–9MB；debug 未压缩 DEX ≈ 40MB+
+echo "8️⃣  校验发布 APK 形态（禁止 debug）..."
+MAX_RELEASE_MB=20
+WARN_RELEASE_MB=15
+EXPECTED_NAME="pixgo-$VERSION.apk"
+
+# 8a. release buildType 必须开启 minify + shrinkResources
+if grep -A20 'buildTypes' app/build.gradle.kts | grep -A12 'release {' | grep -q 'isMinifyEnabled = true'; then
+    echo "   ✅ release.isMinifyEnabled = true"
+else
+    echo "   ❌ release 未启用 isMinifyEnabled = true（禁止发布未混淆包）"
+    ERRORS=$((ERRORS + 1))
+fi
+if grep -A20 'buildTypes' app/build.gradle.kts | grep -A12 'release {' | grep -q 'isShrinkResources = true'; then
+    echo "   ✅ release.isShrinkResources = true"
+else
+    echo "   ❌ release 未启用 isShrinkResources = true"
+    ERRORS=$((ERRORS + 1))
+fi
+
+# 8b. 不得存在「把 debug 当发布物」的命名/路径
+DEBUG_APK=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)
+if [ -n "$DEBUG_APK" ]; then
+    echo "   ℹ️  检测到 debug 产物（仅供开发，禁止上传 Releases）: $DEBUG_APK"
+fi
+
+if [ -n "$RELEASE_APK" ]; then
+    APK_BASE=$(basename "$RELEASE_APK")
+    # 路径或文件名含 debug → 硬失败
+    case "$RELEASE_APK" in
+        *debug*|*Debug*)
+            echo "   ❌ 发布候选路径含 debug，拒绝: $RELEASE_APK"
+            ERRORS=$((ERRORS + 1))
+            ;;
+    esac
+    case "$APK_BASE" in
+        *debug*|*Debug*)
+            echo "   ❌ 发布候选文件名含 debug，拒绝: $APK_BASE"
+            ERRORS=$((ERRORS + 1))
+            ;;
+    esac
+    # 必须来自 release 输出目录
+    case "$RELEASE_APK" in
+        */apk/release/*|*\apk\release\*)
+            echo "   ✅ APK 位于 release 输出目录"
+            ;;
+        *)
+            echo "   ❌ APK 不在 app/build/outputs/apk/release/ 下: $RELEASE_APK"
+            ERRORS=$((ERRORS + 1))
+            ;;
+    esac
+
+    APK_SIZE_MB=$(du -m "$RELEASE_APK" | cut -f1 | tr -d '[:space:]')
+    # 非数字时兜底
+    if ! [[ "$APK_SIZE_MB" =~ ^[0-9]+$ ]]; then
+        APK_SIZE_MB=0
+    fi
+    if [ "$APK_SIZE_MB" -gt "$MAX_RELEASE_MB" ]; then
+        echo "   ❌ Release APK 过大: ${APK_SIZE_MB}MB（上限 ${MAX_RELEASE_MB}MB）"
+        echo "      典型原因：误用 assembleDebug / 未开启 minify。"
+        echo "      正确：./gradlew assembleRelease → 仅上传 release/ 下产物，重命名为 $EXPECTED_NAME"
+        ERRORS=$((ERRORS + 1))
+    elif [ "$APK_SIZE_MB" -gt "$WARN_RELEASE_MB" ]; then
+        echo "   ⚠️  Release APK 偏大: ${APK_SIZE_MB}MB（建议 ≤${WARN_RELEASE_MB}MB，历史 minify 包约 7–9MB）"
+        WARNINGS=$((WARNINGS + 1))
+    else
+        echo "   ✅ Release APK 体积正常: ${APK_SIZE_MB}MB（≤${MAX_RELEASE_MB}MB）"
+    fi
+
+    if [ "$APK_BASE" = "$EXPECTED_NAME" ]; then
+        echo "   ✅ 文件名已是发布名: $EXPECTED_NAME"
+    else
+        echo "   ⚠️  构建产物名为 $APK_BASE；上传 GitHub Releases 前请复制/重命名为 $EXPECTED_NAME"
+        echo "      例: cp \"$RELEASE_APK\" \"dist/$EXPECTED_NAME\""
         WARNINGS=$((WARNINGS + 1))
     fi
 else
-    echo "   ⚠️  Release 构建失败（可能缺少签名配置）"
-    WARNINGS=$((WARNINGS + 1))
+    echo "   ❌ 无 Release APK 可校验（先修复步骤 7）"
+    # 已在步骤 7 计 ERROR，此处不重复加，避免双计；仅提示
 fi
 
-# 8. 检查测试
-echo "8️⃣  运行单元测试..."
+# 9. 检查测试
+echo "9️⃣  运行单元测试..."
 if ./gradlew test --console=plain >/tmp/pixgo-test.log 2>&1; then
     echo "   ✅ 单元测试通过"
 else
@@ -121,8 +197,8 @@ else
     WARNINGS=$((WARNINGS + 1))
 fi
 
-# 9. 检查 Lint
-echo "9️⃣  运行 Lint 检查..."
+# 10. 检查 Lint
+echo "🔟  运行 Lint 检查..."
 if ./gradlew lintDebug --console=plain >/tmp/pixgo-lint.log 2>&1; then
     echo "   ✅ Lint 检查通过"
 else
@@ -130,31 +206,43 @@ else
     WARNINGS=$((WARNINGS + 1))
 fi
 
+TOTAL_CHECKS=10
 echo ""
 echo "================================================"
 echo "   检查结果"
 echo "================================================"
 echo ""
-echo "✅ 通过项: $((9 - ERRORS - WARNINGS))"
+echo "检查项数: $TOTAL_CHECKS"
 echo "⚠️  警告项: $WARNINGS"
 echo "❌ 错误项: $ERRORS"
 echo ""
 
 if [ $ERRORS -eq 0 ]; then
     echo "🎉 所有关键检查通过！"
+    echo ""
+    echo "发布 APK 铁律（勿再犯）："
+    echo "  • 只上传 assembleRelease 产物（outputs/apk/release/）"
+    echo "  • 禁止 app-debug.apk / debug 目录 / 未 minify 的大包"
+    echo "  • 上传前命名: $EXPECTED_NAME"
+    if [ -n "$RELEASE_APK" ]; then
+        echo "  • 当前 release 产物: $RELEASE_APK"
+    fi
     if [ $WARNINGS -gt 0 ]; then
+        echo ""
         echo "⚠️  有 $WARNINGS 个警告，建议修复后再发布。"
         echo ""
         echo "继续发布请运行："
         echo "  git tag v$VERSION"
         echo "  git push origin v$VERSION"
     else
+        echo ""
         echo "✨ 完美！可以发布。"
         echo ""
         echo "发布步骤："
         echo "  1. git tag v$VERSION"
-        echo "  2. git push origin v$VERSION"
-        echo "  3. 上传 APK 到 GitHub Releases"
+        echo "  2. git push origin main && git push origin v$VERSION"
+        echo "  3. 将 release APK 重命名为 $EXPECTED_NAME 后上传 GitHub Releases"
+        echo "  4. 附 checksums（sha256）"
     fi
     echo "================================================"
     exit 0

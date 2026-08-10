@@ -8,6 +8,13 @@
 
 ## [Unreleased]
 
+### 🔧 工程
+
+- **发布前禁止 debug 包上架**（AGENTS R34.1）：
+  - `scripts/pre-release-check.sh` 新增第 8 项：仅认 `outputs/apk/release/`、路径/文件名不得含 `debug`、`release` 必须 `minify`+`shrinkResources`、体积 **>20MB 阻断**（debug 典型 ~40MB+）
+  - `tests/scripts/r8-version-fact.sh` 改为读取动态 `versionName`，同步包装门禁；`docs/RELEASE_REGRESSION.md` R8.5
+  - 历史：V1.0.1 曾误传 ~44MB debug，已用 ~7.9MB release 替换
+
 ---
 
 ## [V1.0.1] - 2026-08-10

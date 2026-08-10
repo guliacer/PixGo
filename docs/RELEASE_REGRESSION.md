@@ -130,12 +130,18 @@
 
 ---
 
-## R8. 版本事实链（CLAUDE.md §7）
+## R8. 版本事实链与发布包形态（CLAUDE.md §7 · AGENTS R34 / R34.1）
 
 - [ ] **R8.1** 应用内 About 页面显示 `1.0.1`
 - [ ] **R8.2** CHANGELOG 当前发布段 = `[V1.0.1] - 2026-08-10`（其下保留 V1.0.0 历史）
-- [ ] **R8.3** `pre-release-check.sh` 9 项全通过（仅留 git tag warning）
-- [ ] **R8.4** release APK 文件名建议重命名为 `pixgo-1.0.1.apk` 后再上传
+- [ ] **R8.3** `pre-release-check.sh` 关键项全通过（允许仅 git tag / 重命名警告；**第 8 项包装门禁 0 error**）
+- [ ] **R8.4** 上传前文件名为 `pixgo-1.0.1.apk`（由 `assembleRelease` 产物复制/重命名，非 Gradle 默认名亦可）
+- [ ] **R8.5** **禁止 debug 包上架**（V1.0.1 曾误传 ~44MB debug，已纠正）
+  - 产物路径必须在 `app/build/outputs/apk/release/`，不得来自 `.../debug/`
+  - 文件名/路径不得含 `debug`（含 `app-debug.apk`）
+  - `app/build.gradle.kts` 的 `release`：`isMinifyEnabled = true` 且 `isShrinkResources = true`
+  - 体积：minify 基线约 7–9MB；**> 20MB → 不发布**；> 15MB 警告并复核是否未混淆
+  - 自动化：`bash scripts/pre-release-check.sh` 第 8 项 + `bash tests/scripts/r8-version-fact.sh`
 
 ---
 

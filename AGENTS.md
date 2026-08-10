@@ -470,6 +470,27 @@ git tag | Select-String "v$($VERSION.Matches.Groups[1].Value)"
 ```
 **违规特征**: CHANGELOG 漏版本；About 页面显示旧版本；tag 与 APK 文件名不一致。
 
+### R34.1: 对外 APK 必须是 minify 的 release 包（禁止 debug）
+**断言**: GitHub Release / 对外分发的安装包**只能**来自 `./gradlew assembleRelease` 的 `app/build/outputs/apk/release/` 产物；`release` buildType 必须 `isMinifyEnabled = true` 且 `isShrinkResources = true`；上传前重命名为 `pixgo-${versionName}.apk`。  
+**体积门禁**: minify 后基线约 7–12MB（V1.0.0/1.0.1 ≈ 7.9MB）。`> 20MB` 视为未压缩/误用 debug，**阻断发布**；`> 15MB` 警告。  
+**禁止**:
+- 上传 `assembleDebug` 产物、`app-debug.apk`、路径或文件名含 `debug` 的包
+- 用「安装能跑」代替「发布包正确」——debug 包可装但体积约 40MB+，不得上架
+- 放宽 `isMinifyEnabled` / 关闭 `shrinkResources` 却仍当正式版发布
+
+**示例**:
+```bash
+./gradlew assembleRelease
+# 仅使用 release 目录
+cp app/build/outputs/apk/release/app-release-unsigned.apk "pixgo-$(grep versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/').apk"
+# 门禁
+bash scripts/pre-release-check.sh
+# 或
+bash tests/scripts/r8-version-fact.sh
+```
+**违规特征**: Release 页 APK ≈40MB+；资产名为 `app-debug.apk`；从 `outputs/apk/debug/` 拷贝上传；跳过 `pre-release-check.sh` 第 8 项。  
+**历史**: V1.0.1 曾误传 debug 包（~44MB），已用 release（~7.9MB）替换；本规则防止复发。
+
 ### R35: 重要决策必须归档 ADR
 **断言**: 安全、数据库、依赖、架构、发布流程等重要变更完成后，必须在 `W:\PixGo\docs\decisions\ADR-NNNN-title.md` 归档背景、决策、后果和备选方案。  
 **示例**:

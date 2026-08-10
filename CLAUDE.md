@@ -204,25 +204,33 @@ android {
 - [ ] About 页面显示 `1.0.1`
 - [ ] 发布说明准备
 - [ ] APK 文件名 `pixgo-1.0.1.apk`
+- [ ] **对外 APK 来自 `assembleRelease`（非 debug）**；体积 ≤20MB（minify 基线 ~8MB）
+- [ ] `release { isMinifyEnabled = true; isShrinkResources = true }`
+
+#### 发布包铁律（AGENTS R34.1）
+- ✅ 只上传 `app/build/outputs/apk/release/` 产物，重命名为 `pixgo-${versionName}.apk`
+- ❌ 禁止 `app-debug.apk` / `outputs/apk/debug/` / 文件名含 `debug`
+- ❌ 禁止把「能安装的 debug 包」当正式版（历史事故：~44MB debug 误上架）
+- 门禁脚本：`scripts/pre-release-check.sh` 第 8 项；`tests/scripts/r8-version-fact.sh`
 
 #### 发布前检查脚本
 ```bash
 #!/bin/bash
-# scripts/pre-release-check.sh
+# 完整实现见 scripts/pre-release-check.sh（含 release 包形态门禁）
 
 VERSION=$(grep "versionName" app/build.gradle.kts | cut -d'"' -f2)
 echo "检查版本号统一性: $VERSION"
 
-# 检查 CHANGELOG
 grep -q "## \[V$VERSION\]" CHANGELOG.md || echo "❌ CHANGELOG 未更新"
-
-# 检查 git tag
 git tag | grep -q "v$VERSION" || echo "⚠️ Git tag 未创建"
 
-# 检查 About 页面
-grep -q "versionName" app/src/main/res/values/strings.xml || echo "⚠️ About 页面需检查"
-
-echo "✅ 版本号检查完成"
+./gradlew assembleRelease
+APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+# 禁止 debug 路径/命名；体积 >20MB 视为未 minify，阻断
+case "$APK" in *debug*) echo "❌ 禁止 debug 包"; exit 1;; esac
+SIZE_MB=$(du -m "$APK" | cut -f1)
+[ "$SIZE_MB" -gt 20 ] && echo "❌ APK ${SIZE_MB}MB > 20MB（疑似 debug）" && exit 1
+echo "✅ 发布包检查通过 → 重命名为 pixgo-$VERSION.apk 再上传"
 ```
 
 ---
@@ -353,23 +361,26 @@ implementation("com.android.support:appcompat-v7:28.0.0")
 
 ### 2. 构建阶段
 ```bash
-# Debug 构建
+# Debug 构建（仅开发/真机调试，禁止上传 Releases）
 ./gradlew assembleDebug
 
-# Release 构建（签名）
+# Release 构建（对外唯一合法来源；无 keystore 时为 unsigned）
 ./gradlew assembleRelease
+# 产物: app/build/outputs/apk/release/*.apk
 ```
 
 ### 3. 验证阶段
-- [ ] 安装测试（多设备）
+- [ ] 安装测试（多设备）— 可用 debug；**上架前必须再用 release 包装一次**
 - [ ] 核心功能验证
 - [ ] 性能测试
 - [ ] 内存泄漏检查
+- [ ] `bash scripts/pre-release-check.sh`（含第 8 项：非 debug / ≤20MB / minify）
 
 ### 4. 发布阶段
 - [ ] Git tag 创建
-- [ ] GitHub Release 发布
-- [ ] APK 上传
+- [ ] 将 **release** APK 重命名为 `pixgo-${versionName}.apk`（勿用 app-debug.apk）
+- [ ] 体积目视：约 7–12MB；若 ~40MB+ 则停，说明拿成了 debug
+- [ ] GitHub Release 发布 + APK + checksums
 - [ ] 发布说明
 
 ### 5. 监控阶段
