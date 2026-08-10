@@ -48,25 +48,39 @@ class FileSaveHelper @Inject constructor(
     }
 
     /**
-     * 在 [resolveConfiguredPath] 基础上增加 Android 13+ 权限回退：
-     * 当目标路径位于外部存储根目录且未持有 MANAGE_EXTERNAL_STORAGE 时，
-     * 回退到应用专属存储 [Context.getExternalFilesDir]，避免写入失败。
+     * 解析用户配置的最终保存目录。
+     * Android 13+ 无全文件访问时，相对路径映射到公共 Pictures 下的可发现位置，
+     * 不再静默落到应用专属目录（否则关闭“同步到相册”后用户找不到文件）。
      */
     fun resolveEffectiveSaveDirectory(configuredPath: String): File {
         return resolveConfiguredPathWithContext(context, configuredPath)
     }
 
-    suspend fun buildDestinationFile(fileName: String): File {
-        val directory = getSaveDirectory()
+    /**
+     * FTP 接收收件箱：始终使用应用可写目录，避免相机上传时因公共目录无直接写权限失败。
+     * 上传完成后由 [TransferImportFinalizer] 再落到 [getSaveDirectory]。
+     */
+    fun getFtpInboxDirectory(): File {
+        val directory = File(
+            context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir,
+            FTP_INBOX_DIRECTORY
+        )
         if (!directory.exists()) {
             directory.mkdirs()
         }
+        return directory
+    }
+
+    suspend fun buildDestinationFile(fileName: String): File {
+        val directory = getSaveDirectory()
+        ensureDirectoryWritable(directory)
         return File(directory, sanitizeFileName(fileName))
     }
 
     /**
-     * 将 [sourceFile] 移动到保存目录，返回移动后的目标文件。
-     * 当目标已存在时生成唯一文件名；移动失败时返回 null（保留原文件）。
+     * 将 [sourceFile] 落到用户配置的保存目录，返回最终文件。
+     * 顺序：同路径保留 → rename → copy+delete → MediaStore 公共写入。
+     * 任一成功都保证文件出现在可发现的保存位置；失败返回 null（保留原文件）。
      */
     suspend fun moveToSaveDirectory(sourceFile: File): File? = withContext(Dispatchers.IO) {
         if (!sourceFile.isFile || sourceFile.length() <= 0L) return@withContext null
@@ -75,12 +89,41 @@ class FileSaveHelper @Inject constructor(
         if (targetFile.absolutePath == sourceFile.absolutePath) {
             return@withContext targetFile
         }
-        val moved = runCatching { sourceFile.renameTo(targetFile) }.getOrDefault(false)
-        if (moved) {
-            targetFile
-        } else {
-            null
+
+        ensureDirectoryWritable(targetFile.parentFile)
+        val renamed = runCatching { sourceFile.renameTo(targetFile) }.getOrDefault(false)
+        if (renamed && targetFile.exists() && targetFile.length() > 0L) {
+            return@withContext targetFile
         }
+
+        val copied = runCatching {
+            FileInputStream(sourceFile).use { input ->
+                FileOutputStream(targetFile).use { output ->
+                    input.copyTo(output, 256 * 1024)
+                    output.flush()
+                }
+            }
+            targetFile.exists() && targetFile.length() == sourceFile.length()
+        }.getOrDefault(false)
+        if (copied) {
+            runCatching { sourceFile.delete() }
+            return@withContext targetFile
+        }
+        runCatching { if (targetFile.exists() && targetFile.length() <= 0L) targetFile.delete() }
+
+        val mimeType = getMimeType(uniqueName)
+        val publishedFile = publishToGallery(
+            file = sourceFile,
+            mimeType = mimeType,
+            destinationFileName = uniqueName
+        )
+        if (publishedFile != null) {
+            if (sourceFile.absolutePath != publishedFile.absolutePath) {
+                runCatching { sourceFile.delete() }
+            }
+            return@withContext publishedFile
+        }
+        null
     }
 
     suspend fun buildTransferStagingFile(fileName: String): File = withContext(Dispatchers.IO) {
@@ -92,6 +135,14 @@ class FileSaveHelper @Inject constructor(
             directory.mkdirs()
         }
         File(directory, sanitizeFileName(fileName))
+    }
+
+    private fun ensureDirectoryWritable(directory: File?): Boolean {
+        if (directory == null) return false
+        if (!directory.exists() && !directory.mkdirs()) {
+            return false
+        }
+        return directory.isDirectory && (directory.canWrite() || directory.exists())
     }
 
     suspend fun preCreateGalleryEntry(
@@ -121,7 +172,11 @@ class FileSaveHelper @Inject constructor(
             fileName = fileName,
             mimeType = mimeType,
             size = size,
-            absolutePath = targetFile.absolutePath
+            absolutePath = resolvePublishedMediaFile(
+                uri = uri,
+                requestedFile = targetFile,
+                mimeType = mimeType
+            ).absolutePath
         )
     }
 
@@ -212,19 +267,27 @@ class FileSaveHelper @Inject constructor(
         return if (ext.isNotBlank()) "${nameWithoutExt}_${counter - 1}.$ext" else "${nameWithoutExt}_${counter - 1}"
     }
 
-    suspend fun publishToGallery(file: File, mimeType: String): Boolean = withContext(Dispatchers.IO) {
+    /**
+     * 将 [file] 发布到系统相册/公共媒体库，返回**实际写入**的文件。
+     * 通过 SAF 或 MediaStore 落盘时，真实路径可能与 [buildDestinationFile] 不一致
+     * （如 `Photo` 被 MediaStore 归一化到 `Pictures/Photo`），因此必须从插入的
+     * content Uri 解析真实路径，而不是假设目标路径。
+     */
+    suspend fun publishToGallery(
+        file: File,
+        mimeType: String,
+        destinationFileName: String = file.name
+    ): File? = withContext(Dispatchers.IO) {
         if (!file.exists() || !file.isFile) {
-            return@withContext false
+            return@withContext null
         }
 
-        val targetFile = buildDestinationFile(file.name)
+        val targetFile = buildDestinationFile(destinationFileName)
         if (file.absolutePath == targetFile.absolutePath) {
             return@withContext publishExistingPublicFile(file, mimeType)
         }
 
-        if (tryRenameToGallery(file, targetFile, mimeType)) {
-            return@withContext true
-        }
+        tryRenameToGallery(file, targetFile, mimeType)?.let { return@withContext it }
 
         val volumeName = resolveVolumeName(targetFile)
         val resolver = context.contentResolver
@@ -243,9 +306,9 @@ class FileSaveHelper @Inject constructor(
                     put(MediaStore.MediaColumns.DATE_TAKEN, dateTaken)
                 }
             }
-        ) ?: return@withContext false
+        ) ?: return@withContext null
 
-        runCatching {
+        val published = runCatching {
             resolver.openOutputStream(targetUri, "w")?.use { output ->
                 val outputChannel = (output as? FileOutputStream)?.channel
                 FileInputStream(file).use { inputStream ->
@@ -267,7 +330,7 @@ class FileSaveHelper @Inject constructor(
                     }
                 }
                 output.flush()
-            } ?: return@withContext false
+            } ?: return@withContext null
 
             val metadata = buildMediaContentValues(
                 file = targetFile,
@@ -284,27 +347,61 @@ class FileSaveHelper @Inject constructor(
         }.onFailure {
             resolver.delete(targetUri, null, null)
         }.getOrDefault(false)
+
+        if (!published) return@withContext null
+        resolvePublishedMediaFile(uri = targetUri, requestedFile = targetFile, mimeType = mimeType)
     }
 
-    private suspend fun tryRenameToGallery(sourceFile: File, targetFile: File, mimeType: String): Boolean {
-        if (!sourceFile.exists()) return false
-        if (targetFile.exists()) return false
+    /**
+     * 从 MediaStore content Uri 解析真实落盘文件。
+     * 优先读 DATA 列（绝对路径）；取不到时退回 [requestedFile]。
+     */
+    @Suppress("DEPRECATION")
+    private fun resolvePublishedMediaFile(uri: Uri, requestedFile: File, mimeType: String): File {
+        val resolved = runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.DATA),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val column = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                    if (column >= 0) cursor.getString(column) else null
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+
+        val resolvedFile = resolved?.takeIf { it.isNotBlank() }?.let { File(it) }
+        return when {
+            resolvedFile != null && resolvedFile.exists() -> resolvedFile
+            requestedFile.exists() -> requestedFile
+            resolvedFile != null -> resolvedFile
+            else -> requestedFile
+        }
+    }
+
+    private suspend fun tryRenameToGallery(sourceFile: File, targetFile: File, mimeType: String): File? {
+        if (!sourceFile.exists()) return null
+        if (targetFile.exists()) return null
         val parentDir = targetFile.parentFile
         if (parentDir != null && !parentDir.exists() && !parentDir.mkdirs()) {
-            return false
+            return null
         }
         val renamed = sourceFile.renameTo(targetFile)
-        if (!renamed) return false
-        val dateTaken = resolveExifDateTaken(targetFile)
+        if (!renamed) return null
         val published = publishExistingPublicFile(targetFile, mimeType)
-        if (!published) {
+        if (published == null) {
             val movedBack = targetFile.renameTo(sourceFile)
             if (!movedBack) {
                 runCatching { targetFile.delete() }
             }
-            return false
+            return null
         }
-        return true
+        return published
     }
 
     fun getMimeType(fileName: String): String {
@@ -370,7 +467,7 @@ class FileSaveHelper @Inject constructor(
     }
 
     @Suppress("DEPRECATION")
-    private suspend fun publishExistingPublicFile(file: File, mimeType: String): Boolean {
+    private suspend fun publishExistingPublicFile(file: File, mimeType: String): File? {
         val volumeName = resolveVolumeName(file)
         val resolver = context.contentResolver
         val filesCollection = resolveMediaCollection(volumeName, mimeType)
@@ -388,15 +485,24 @@ class FileSaveHelper @Inject constructor(
             ).apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }
-            return runCatching {
+            val updated = runCatching {
                 resolver.update(existingRecord.uri, metadata, null, null) >= 0
             }.getOrDefault(false)
+            if (!updated) return null
+            // 已有记录：优先用 MediaStore 记录的真实路径
+            val actual = existingRecord.absolutePath.takeIf { it.isNotBlank() }?.let { File(it) }
+            return when {
+                actual != null && actual.exists() -> actual
+                file.exists() -> file
+                actual != null -> actual
+                else -> file
+            }
         }
 
         return copyPublicFileThroughMediaStore(file, mimeType)
     }
 
-    private fun copyPublicFileThroughMediaStore(file: File, mimeType: String): Boolean {
+    private fun copyPublicFileThroughMediaStore(file: File, mimeType: String): File? {
         val tempFile = File(context.cacheDir, "${file.name}.pixgo-gallery")
         return runCatching {
             FileInputStream(file).use { input ->
@@ -405,19 +511,26 @@ class FileSaveHelper @Inject constructor(
                     output.flush()
                 }
             }
-            publishToGalleryBlocking(tempFile, file.name, mimeType)
-        }.getOrDefault(false).also {
+            // 用原文件作为 requestedFile：MediaStore 可能把路径归一化到 Pictures/...
+            publishToGalleryBlocking(tempFile, file.name, mimeType, requestedFile = file)
+                ?: file.takeIf { it.exists() }
+        }.getOrNull().also {
             tempFile.delete()
         }
     }
 
-    private fun publishToGalleryBlocking(sourceFile: File, displayName: String, mimeType: String): Boolean {
+    private fun publishToGalleryBlocking(
+        sourceFile: File,
+        displayName: String,
+        mimeType: String,
+        requestedFile: File? = null
+    ): File? {
         if (!sourceFile.exists() || sourceFile.length() <= 0L) {
-            return false
+            return null
         }
 
-        val targetFile = resolveConfiguredPathWithContext(context, DEFAULT_RELATIVE_SAVE_PATH).let { defaultDirectory ->
-            File(defaultDirectory, displayName)
+        val targetFile = requestedFile ?: resolveConfiguredPathWithContext(context, DEFAULT_RELATIVE_SAVE_PATH).let { defaultDirectory ->
+            File(defaultDirectory, sanitizeFileName(displayName))
         }
         val volumeName = resolveVolumeName(targetFile)
         val resolver = context.contentResolver
@@ -432,9 +545,9 @@ class FileSaveHelper @Inject constructor(
             ).apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-        ) ?: return false
+        ) ?: return null
 
-        return runCatching {
+        val published = runCatching {
             resolver.openOutputStream(targetUri, "w")?.use { output ->
                 val outputChannel = (output as? java.io.FileOutputStream)?.channel
                 FileInputStream(sourceFile).use { inputStream ->
@@ -456,7 +569,7 @@ class FileSaveHelper @Inject constructor(
                     }
                 }
                 output.flush()
-            } ?: return false
+            } ?: return null
             resolver.update(
                 targetUri,
                 ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
@@ -466,6 +579,9 @@ class FileSaveHelper @Inject constructor(
         }.onFailure {
             resolver.delete(targetUri, null, null)
         }.getOrDefault(false)
+
+        if (!published) return null
+        return resolvePublishedMediaFile(uri = targetUri, requestedFile = targetFile, mimeType = mimeType)
     }
 
     private fun buildMediaContentValues(
@@ -580,9 +696,11 @@ class FileSaveHelper @Inject constructor(
 
     companion object {
         private const val DEFAULT_RELATIVE_SAVE_PATH = DEFAULT_SAVE_PATH
+        private const val PUBLIC_MEDIA_SAVE_ROOT = "Pictures"
         private const val MEDIASTORE_LOOKUP_RETRIES = 12
         private const val MEDIASTORE_LOOKUP_DELAY_MS = 150L
         private const val TRANSFER_STAGING_DIRECTORY = "transfer-staging"
+        private const val FTP_INBOX_DIRECTORY = "ftp-inbox"
         private val EXIF_DATE_FORMAT = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply {
             isLenient = false
         }
@@ -604,46 +722,75 @@ class FileSaveHelper @Inject constructor(
                 if (candidate.startsWith(externalRoot) || candidate.startsWith("/storage/")) {
                     return File(candidate)
                 }
-                return File(Environment.getExternalStorageDirectory(), DEFAULT_RELATIVE_SAVE_PATH)
+                return File(
+                    Environment.getExternalStorageDirectory(),
+                    "$PUBLIC_MEDIA_SAVE_ROOT/$DEFAULT_RELATIVE_SAVE_PATH"
+                )
             }
 
-            return File(Environment.getExternalStorageDirectory(), normalizedPath.trimStart('/'))
+            return File(
+                Environment.getExternalStorageDirectory(),
+                normalizePublicRelativeSavePath(normalizedPath.trimStart('/'))
+            )
         }
 
         /**
-         * 带权限回退的保存路径解析：
-         * - Android 13+ (API 33+) 未持有 MANAGE_EXTERNAL_STORAGE 时，
-         *   若解析结果位于外部存储根目录（非应用专属目录），回退到应用专属存储。
-         * - SAF tree URI (content://) 路径不受影响。
-         * - Android 11-12 保持原行为（依赖 MANAGE_EXTERNAL_STORAGE）。
+         * 解析最终用户可见的保存目录：
+         * - SAF tree URI 原样使用
+         * - 相对路径映射到公共媒体目录（默认 `Pictures/Photo`），便于文件管理器与 MediaStore 发现
+         * - Android 13+ 不再静默回退到应用专属目录；FTP 等无写权限场景改走收件箱 + MediaStore 落盘
          */
         fun resolveConfiguredPathWithContext(context: Context, configuredPath: String): File {
-            val resolved = resolveConfiguredPath(configuredPath)
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                return resolved
+            val trimmed = configuredPath.trim()
+            if (trimmed.startsWith("content://")) {
+                return resolveConfiguredPath(trimmed)
             }
-            // Android 13+：已持有 MANAGE_EXTERNAL_STORAGE 时保持原路径
-            if (Environment.isExternalStorageManager()) {
-                return resolved
-            }
-            // 检查是否位于应用专属存储（无需权限即可写入）
+
+            val resolved = resolveConfiguredPath(trimmed)
             val appSpecificRoot = context.getExternalFilesDir(null)?.absolutePath
             if (appSpecificRoot != null && resolved.absolutePath.startsWith(appSpecificRoot)) {
                 return resolved
             }
-            // 检查是否位于外部存储根目录（需要 MANAGE_EXTERNAL_STORAGE）
-            val externalRoot = Environment.getExternalStorageDirectory().absolutePath
-            if (resolved.absolutePath.startsWith(externalRoot)) {
-                // 回退到应用专属存储下的同名子目录
-                val relativeSuffix = resolved.absolutePath.removePrefix(externalRoot).removePrefix("/")
-                val fallbackParent = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir
-                return if (relativeSuffix.isBlank()) {
-                    File(fallbackParent, DEFAULT_RELATIVE_SAVE_PATH)
-                } else {
-                    File(fallbackParent, relativeSuffix)
-                }
+
+            // 已是公共媒体树或持有全文件访问时，直接使用
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()) {
+                return resolved
             }
-            return resolved
+
+            val externalRoot = Environment.getExternalStorageDirectory().absolutePath
+            if (!resolved.absolutePath.startsWith(externalRoot)) {
+                return resolved
+            }
+
+            val relativeSuffix = resolved.absolutePath
+                .removePrefix(externalRoot)
+                .removePrefix("/")
+            return File(
+                Environment.getExternalStorageDirectory(),
+                normalizePublicRelativeSavePath(relativeSuffix)
+            )
+        }
+
+        /**
+         * 将相对保存路径规范到可被 MediaStore 接受的公共媒体根下。
+         * `Photo` → `Pictures/Photo`；已在 Pictures/DCIM/Movies/Download/Documents 下则保持。
+         */
+        fun normalizePublicRelativeSavePath(relativePath: String): String {
+            val normalized = relativePath.trim().trim('/').replace('\\', '/')
+            if (normalized.isBlank()) {
+                return "$PUBLIC_MEDIA_SAVE_ROOT/$DEFAULT_RELATIVE_SAVE_PATH"
+            }
+            val firstSegment = normalized.substringBefore('/')
+            val alreadyPublicRoot = firstSegment.equals("Pictures", ignoreCase = true) ||
+                firstSegment.equals("DCIM", ignoreCase = true) ||
+                firstSegment.equals("Movies", ignoreCase = true) ||
+                firstSegment.equals("Download", ignoreCase = true) ||
+                firstSegment.equals("Documents", ignoreCase = true)
+            return if (alreadyPublicRoot) {
+                normalized
+            } else {
+                "$PUBLIC_MEDIA_SAVE_ROOT/$normalized"
+            }
         }
 
         fun sanitizeFileName(fileName: String): String {

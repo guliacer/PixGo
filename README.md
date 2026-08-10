@@ -136,9 +136,28 @@ USB 有线导入 · FTP 无线接收 · 浏览选择 · 队列传输 · 历史�
 
 #### 关于 PixGo
 
-当前版本以 `app/build.gradle.kts` 中的 `versionName` 为准。
+当前版本以 `app/build.gradle.kts` 中的 `versionName` 为准（现为 **1.0.1**）。
 
 <img src="./photo/06-about.webp" alt="关于" width="360" />
+
+---
+
+## 🧾 迭代日志
+
+完整技术变更见 [CHANGELOG.md](CHANGELOG.md)。此处只保留对外可感知的要点。
+
+### V1.0.1（2026-08-10）
+
+- 修复关闭「同步到相册」后 FTP 文件落在私有目录、用户找不到的问题
+- 修复传输历史「清空」后被保存目录扫描自动复活的问题
+- 修复从历史页连点返回首页可能白屏的问题
+- 修复 FTP 已完成照片因路径归一化在传输历史中不可见的问题
+- 本地 / 历史大图查看页增加「分享」
+
+### V1.0.0（2026-07-27）
+
+- 首个正式版本：USB 导入、FTP 接收、传输历史、设置与安全基线
+- Sony / DJI 路径性能与缩略图优化；备份与完整性加固
 
 ---
 
@@ -281,4 +300,4 @@ Clean Architecture + MVVM · Jetpack Compose · Hilt · Coroutines · Room
 - Email: guliacer556@gmail.com
 - WeChat: 1504481883（紧急）
 
-最后更新: 2026-08-08
+最后更新: 2026-08-10

@@ -97,7 +97,7 @@ hilt = "2.55"
 **违规特征**: README 写 Kotlin 1.9；代码注释说 Android 14/API 35；新增文档推荐 Compose BOM 2024.x。
 
 ### R07: Android 构建参数以 app/build.gradle.kts 为唯一真相
-**断言**: 应用 ID、SDK、版本号必须从 `W:\PixGo\app\build.gradle.kts` 读取；发布文档、CHANGELOG、APK 名称不得与 `versionName = "1.0.0"`、`versionCode = 1` 冲突。  
+**断言**: 应用 ID、SDK、版本号必须从 `W:\PixGo\app\build.gradle.kts` 读取；发布文档、CHANGELOG、APK 名称不得与当前 `versionName` / `versionCode` 冲突（现为 `1.0.1` / `2`）。  
 **示例**:
 ```kotlin
 android {
@@ -108,12 +108,12 @@ android {
         applicationId = "com.pixgo.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 }
 ```
-**违规特征**: 发布说明写 `v1.1.0` 但 Gradle 为 `1.0.0`；APK 命名为 `pixgo-1.2.0.apk`。
+**违规特征**: 发布说明写 `v1.1.0` 但 Gradle 为 `1.0.1`；APK 命名与 `versionName` 不一致。
 
 ### R08: 新依赖必须经过轻量评审
 **断言**: 新增或升级第三方依赖前，必须在 `.Codex/plans/` 说明替代方案、维护状态、许可证、APK 体积影响、安全风险；未完成评审不得修改 `libs.versions.toml`。  
@@ -466,7 +466,7 @@ adb install -r -t .\app\build\outputs\apk\debug\app-debug.apk
 **示例**:
 ```powershell
 $VERSION = Select-String -Path app\build.gradle.kts -Pattern 'versionName = "(.+)"'
-git tag | Select-String "v1.0.0"
+git tag | Select-String "v$($VERSION.Matches.Groups[1].Value)"
 ```
 **违规特征**: CHANGELOG 漏版本；About 页面显示旧版本；tag 与 APK 文件名不一致。
 

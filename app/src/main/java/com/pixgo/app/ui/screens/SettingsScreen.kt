@@ -239,7 +239,11 @@ fun SettingsScreen(
                     SettingSwitchRow(
                         icon = PixGoIcons.PhotoLibrary,
                         title = localizedText("自动同步到相册", "Auto sync to gallery", "ギャラリーに自動同期"),
-                        subtitle = localizedText("传输完成后发布到系统相册。", "Publish imports to the system gallery after transfer.", "転送完了後、インポートした写真と動画をシステムギャラリーに公開します。"),
+                        subtitle = localizedText(
+                            "仅控制是否出现在系统相册；文件仍会保存到下方保存目录。",
+                            "Only controls gallery visibility; files still save to the folder below.",
+                            "システムギャラリーへの公開のみ制御します。ファイルは下の保存フォルダに保存されます。"
+                        ),
                         checked = settings.autoSyncGallery,
                         onCheckedChange = viewModel::setAutoSyncGallery,
                         testTag = PixGoTestTags.SETTINGS_AUTO_SYNC_GALLERY

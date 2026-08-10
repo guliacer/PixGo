@@ -130,11 +130,13 @@ internal fun StackedTopOverlay(
 internal fun StackedBottomOverlay(
     currentItem: PhotoViewerPageUiState,
     onRotate: () -> Unit,
+    onShare: () -> Unit,
     onShowInfo: () -> Unit,
     onDelete: () -> Unit,
     onToggleRatingPanel: () -> Unit,
     onSetRating: (Int) -> Unit,
-    showRatingPanel: Boolean
+    showRatingPanel: Boolean,
+    isShareRequestInFlight: Boolean = false
 ) {
     val adaptiveLayout = rememberPixGoAdaptiveLayout()
     val actionSpacing = if (adaptiveLayout.isCompact) PixGoSpacing.small else PixGoSpacing.large
@@ -163,6 +165,16 @@ internal fun StackedBottomOverlay(
                     icon = PixGoIcons.RotateRight,
                     label = localizedText("旋转", "Rotate", "回転"),
                     onClick = onRotate
+                )
+            }
+            item {
+                OverlayActionButton(
+                    icon = PixGoIcons.Share,
+                    label = localizedText("分享", "Share", "共有"),
+                    loading = isShareRequestInFlight,
+                    enabled = !isShareRequestInFlight,
+                    modifier = Modifier.testTag(PixGoTestTags.PHOTO_VIEWER_SHARE_CURRENT),
+                    onClick = onShare
                 )
             }
             item {
@@ -239,6 +251,7 @@ internal fun TopOverlay(
     onBackClick: () -> Unit,
     onResetZoom: () -> Unit,
     onDownloadCurrent: () -> Unit,
+    onShare: () -> Unit = {},
     onRotate: () -> Unit,
     onToggleRatingPanel: () -> Unit,
     onSetRating: (Int) -> Unit,
@@ -330,6 +343,16 @@ internal fun TopOverlay(
                         icon = PixGoIcons.RotateRight,
                         label = localizedText("旋转", "Rotate", "回転"),
                         onClick = onRotate
+                    )
+                }
+                item {
+                    OverlayActionButton(
+                        icon = PixGoIcons.Share,
+                        label = localizedText("分享", "Share", "共有"),
+                        loading = state.isShareRequestInFlight,
+                        enabled = !state.isShareRequestInFlight,
+                        modifier = Modifier.testTag(PixGoTestTags.PHOTO_VIEWER_SHARE_CURRENT),
+                        onClick = onShare
                     )
                 }
                 item {

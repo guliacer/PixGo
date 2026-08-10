@@ -131,14 +131,16 @@ PixGo 当前在 `AndroidManifest.xml` 声明了 `MANAGE_EXTERNAL_STORAGE` 权限
 - Android 13+ 隐藏"所有文件访问"权限卡片
 - Android 11-12 保持显示
 
-### 3. 保存路径权限回退 (`FileSaveHelper.kt`)
+### 3. 保存路径权限回退 (`FileSaveHelper.kt`) — 已于 2026-08-10 修正
 - 新增 `resolveConfiguredPathWithContext(context, configuredPath)` 静态方法
 - 新增 `resolveEffectiveSaveDirectory(configuredPath)` 实例方法
-- Android 13+ 未持有 `MANAGE_EXTERNAL_STORAGE` 时:
-  - 若解析路径位于外部存储根目录,自动回退到 `getExternalFilesDir(Environment.DIRECTORY_PICTURES)/<子目录>`
+- **原实现问题**: Android 13+ 未持有 `MANAGE_EXTERNAL_STORAGE` 时,把相对路径静默回退到应用专属目录。关闭“自动同步到相册”后,FTP/USB 文件只留在 `Android/data/com.pixgo.app/...`,用户在文件管理器与相册中都找不到。
+- **修正**:
+  - 最终保存目录映射到公共媒体树（默认 `Pictures/Photo`）,可通过 MediaStore 发现
+  - FTP 接收改用应用可写 `ftp-inbox` 收件箱；上传完成后再由 `TransferImportFinalizer` 落到配置的保存目录（rename / copy / MediaStore）
+  - 关闭相册同步时**不再**停留在收件箱/staging；开启时仍发布到系统相册
   - SAF tree URI (`content://`) 路径不受影响
-  - 应用专属存储路径不受影响
-- `FtpSessionManager` 注入 `FileSaveHelper`,使用带权限回退的解析方法
+- `FtpSessionManager` 展示用户可见保存目录,FTP home 使用收件箱
 
 ### 验证
 - `.\gradlew compileDebugKotlin` 通过
@@ -147,7 +149,7 @@ PixGo 当前在 `AndroidManifest.xml` 声明了 `MANAGE_EXTERNAL_STORAGE` 权限
 
 ### 后续
 - 方案 C (MediaStore 迁移) 作为长期目标,需单独 plan
-- Android 13+ 用户体验:默认保存到应用专属存储,用户可通过设置页配置 SAF tree URI 保存到外部存储
+- Android 13+ 用户体验:默认保存到 `Pictures/Photo`（可发现）;FTP 先入收件箱再落盘;用户仍可通过 SAF 选择任意目录
 
 ## 参考
 

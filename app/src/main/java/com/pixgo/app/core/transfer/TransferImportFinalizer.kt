@@ -159,7 +159,17 @@ class TransferImportFinalizer @Inject constructor(
             }
 
             if (!autoSyncGalleryEnabled) {
+                // 关闭相册同步：丢弃 pending MediaStore 条目，强制落到用户配置的保存目录。
                 fileSaveHelper.rollbackGalleryEntry(entry)
+                val finalPath = moveToSaveDirectoryQuietly(localFile) ?: item.localPath
+                if (finalPath != item.localPath) {
+                    pathUpdates[item.localPath] = finalPath
+                } else if (!localFile.exists()) {
+                    warnings += "Some files could not be moved to the configured save folder."
+                } else {
+                    // 已在目标目录内
+                    pathUpdates[item.localPath] = finalPath
+                }
                 return@forEach
             }
 
@@ -170,7 +180,9 @@ class TransferImportFinalizer @Inject constructor(
                 val finalPath = entry.absolutePath.takeIf { it.isNotBlank() } ?: item.localPath
                 pathUpdates[item.localPath] = finalPath
                 galleryPublishedCount++
-                if (localFile.absolutePath.contains("transfer-staging")) {
+                val shouldDeleteLocal = localFile.absolutePath.contains("transfer-staging") ||
+                    localFile.absolutePath.contains("ftp-inbox")
+                if (shouldDeleteLocal && localFile.absolutePath != finalPath) {
                     runCatching { localFile.delete() }
                 }
             } else {
@@ -212,12 +224,20 @@ class TransferImportFinalizer @Inject constructor(
                 warnings += "Some files were imported but could not be published to the system gallery."
             }
         } else {
-            // 未开启自动同步到相册：将文件移动到保存目录，确保文件保留且历史记录可见。
+            // 未开启自动同步到相册：必须落到用户配置的保存目录（公共 Pictures/… 或 SAF），
+            // 不能停留在 FTP 收件箱 / transfer-staging 等应用私有目录。
             finalizedFiles.forEach { item ->
                 val localFile = File(item.localPath)
                 if (localFile.exists() && localFile.isFile) {
-                    fileSaveHelper.moveToSaveDirectory(localFile)?.let { finalPath ->
-                        pathUpdates[item.localPath] = finalPath.absolutePath
+                    val finalPath = moveToSaveDirectoryQuietly(localFile)
+                    if (finalPath != null) {
+                        pathUpdates[item.localPath] = finalPath
+                    } else {
+                        warnings += "Some files could not be moved to the configured save folder."
+                        appLogger.warning(
+                            "TransferImportFinalizer",
+                            "Failed to move imported file to save directory: ${localFile.absolutePath}"
+                        )
                     }
                 }
             }
@@ -267,30 +287,37 @@ class TransferImportFinalizer @Inject constructor(
         if (!autoSyncGalleryEnabled) return null
 
         val localFile = File(item.localPath)
-        val targetFile = fileSaveHelper.buildDestinationFile(localFile.name)
-        val published = fileSaveHelper.publishToGallery(
+        // publishToGallery 返回 MediaStore 实际落盘路径（可能与 buildDestinationFile 不一致，
+        // 例如 Photo → Pictures/Photo），必须用它写回历史记录，否则传输历史存在性检查会过滤掉。
+        val publishedFile = fileSaveHelper.publishToGallery(
             file = localFile,
             mimeType = fileSaveHelper.getMimeType(localFile.name)
         )
 
-        return if (published) {
+        return if (publishedFile != null) {
+            val finalPath = publishedFile.absolutePath
+            if (isEphemeralImportPath(localFile) && localFile.absolutePath != finalPath) {
+                runCatching { localFile.delete() }
+            }
             appLogger.info(
                 "TransferImportFinalizer",
-                "Published imported file to MediaStore: ${localFile.absolutePath}"
+                "Published imported file to MediaStore: $finalPath"
             )
-            when {
-                targetFile.exists() -> targetFile.absolutePath
-                localFile.exists() -> localFile.absolutePath
-                else -> targetFile.absolutePath
-            }
+            finalPath
         } else {
             warnings += "Some files were imported but could not be published to the system gallery."
             appLogger.warning(
                 "TransferImportFinalizer",
                 "Gallery publish skipped or failed for ${localFile.absolutePath}"
             )
-            null
+            // 相册发布失败时仍尝试落到保存目录，避免文件卡在 ftp-inbox / staging
+            moveToSaveDirectoryQuietly(localFile)
         }
+    }
+
+    private fun isEphemeralImportPath(file: File): Boolean {
+        val path = file.absolutePath
+        return path.contains("transfer-staging") || path.contains("ftp-inbox")
     }
 }
 

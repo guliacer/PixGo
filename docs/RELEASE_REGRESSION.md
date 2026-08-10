@@ -1,8 +1,8 @@
-# PixGo V1.0.0 发布前真机回归清单
+# PixGo 发布前真机回归清单
 
-> 本文件不是 ADR，而是发布前**人工真机抽检清单**。每个条目对应本次发布（[CHANGELOG V1.0.0 - 2026-07-27] / [ADR-0005](decisions/ADR-0005-backup-single-direction-and-integrity.md)）的代码变更，确认其在真机上行为符合预期，不在模拟器上判定。
+> 本文件不是 ADR，而是发布前**人工真机抽检清单**。基线条目对应 V1.0.0（[CHANGELOG V1.0.0 - 2026-07-27] / [ADR-0005](decisions/ADR-0005-backup-single-direction-and-integrity.md)）；V1.0.1 额外对照 [CHANGELOG V1.0.1 - 2026-08-10] 与 [ADR-0006](decisions/ADR-0006-manage-external-storage-permission.md)。确认真机行为，不在模拟器上判定。
 
-**适用版本**：`versionName = 1.0.0`、`versionCode = 1`（`app/build.gradle.kts`）
+**当前适用版本**：`versionName = 1.0.1`、`versionCode = 2`（`app/build.gradle.kts`）
 **APK 输入**：`app/build/outputs/apk/release/app-release-unsigned.apk`（11M，调试签名版等同；签名 APK 需配置 keystore）
 
 ---
@@ -132,10 +132,10 @@
 
 ## R8. 版本事实链（CLAUDE.md §7）
 
-- [ ] **R8.1** 应用内 About 页面显示 `1.0.0`
-- [ ] **R8.2** CHANGELOG 顶 = `[V1.0.0] - 2026-07-27`
+- [ ] **R8.1** 应用内 About 页面显示 `1.0.1`
+- [ ] **R8.2** CHANGELOG 当前发布段 = `[V1.0.1] - 2026-08-10`（其下保留 V1.0.0 历史）
 - [ ] **R8.3** `pre-release-check.sh` 9 项全通过（仅留 git tag warning）
-- [ ] **R8.4** release APK 文件名建议重命名为 `pixgo-1.0.0.apk` 后再上传
+- [ ] **R8.4** release APK 文件名建议重命名为 `pixgo-1.0.1.apk` 后再上传
 
 ---
 
@@ -151,4 +151,4 @@
 
 | 日期 | 版本 | 设备 | 执行人 | 备注 |
 |------|------|------|-------|------|
-| 待填 | 1.0.0 | Sony ILCE-7C + ⌷ | ⌷ | R1-R8 |
+| 待填 | 1.0.1 | Sony ILCE-7C + ⌷ | ⌷ | R1-R8 + V1.0.1 历史/FTP 项 |

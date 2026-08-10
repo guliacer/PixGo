@@ -144,7 +144,7 @@ fun TransferHistoryScreenContent(
     var showClearRecordsConfirmDialog by remember { mutableStateOf(false) }
     val adaptiveLayout = rememberPixGoAdaptiveLayout()
 
-    BackHandler(onBack = onBackClick)
+    // BackHandler 只在 TransferHistoryScreen 注册一次，避免与系统返回连点叠加。
 
     PixGoScaffold(
         topBar = {

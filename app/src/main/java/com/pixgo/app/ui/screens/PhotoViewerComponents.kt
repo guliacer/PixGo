@@ -89,24 +89,35 @@ internal fun OverlayActionButton(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
     onClick: () -> Unit
 ) {
+    val canClick = enabled && !loading
     Column(
         modifier = modifier
             .widthIn(min = 52.dp)
-            .clickable(onClick = onClick),
+            .clickable(enabled = canClick, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        HapticIconButton(onClick = onClick) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = Color.White
-            )
+        HapticIconButton(onClick = onClick, enabled = canClick) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.White
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (canClick) Color.White else Color.White.copy(alpha = 0.38f)
+                )
+            }
         }
         Text(
             text = label,
-            color = Color.White.copy(alpha = 0.9f),
+            color = if (canClick) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.42f),
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

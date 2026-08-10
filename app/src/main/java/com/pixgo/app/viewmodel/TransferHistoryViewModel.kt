@@ -17,8 +17,6 @@ import com.pixgo.app.core.logging.AppLogger
 import com.pixgo.app.core.transfer.TransferTaskRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
-import java.nio.charset.StandardCharsets
-import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -253,8 +251,15 @@ class TransferHistoryViewModel @Inject constructor(
             loadedThumbnailEdges.clear()
             thumbnailRequestTokens.clear()
             thumbnailFailures.clear()
+            _selectedPaths.value = emptySet()
+            // 只清除传输记录元数据，不删除已落盘照片。
             transferTaskRepository.clearAllHistory()
-            refreshRecentSavedImages()
+            // 列表以历史记录为唯一数据源；清空后立即置空，避免扫描保存目录“复活”记录。
+            _recentSavedImages.value = emptyList()
+            appLogger.info(
+                "TransferHistoryViewModel",
+                "Cleared all transfer history records; saved media files were left untouched"
+            )
         }
     }
 
@@ -295,29 +300,39 @@ class TransferHistoryViewModel @Inject constructor(
         refreshRecentImagesJob = viewModelScope.launch {
             val previewableFiles = runCatching {
                 withContext(Dispatchers.IO) {
-                    val saveDirectory = runCatching { fileSaveHelper.getSaveDirectory() }.getOrNull()
                     val historyMetadataByPath = loadHistoryMetadataByPath()
-                    val scannedFiles = runCatching {
-                        scanSavedMediaFiles(saveDirectory, maxDepth = 4)
-                    }.getOrElse { error ->
-                        appLogger.error("TransferHistoryViewModel", "Failed to scan saved images: ${error.message}")
+                    if (historyMetadataByPath.isEmpty()) {
+                        // 历史为空时不再扫描保存目录，避免“清空后又自动恢复”。
                         emptyList()
-                    }
-                    val historyFiles = buildExistingHistoryCameraFiles(
-                        historyMetadataByPath = historyMetadataByPath,
-                        saveDirectory = saveDirectory,
-                        scannedFiles = scannedFiles
-                    )
-
-                    mergeSavedAndHistoryFiles(scannedFiles, historyFiles)
-                        .map { file ->
+                    } else {
+                        val saveDirectory = runCatching { fileSaveHelper.getSaveDirectory() }.getOrNull()
+                        // 仅用扫描结果做“历史路径已移动/重命名”的解析辅助，不把目录内全部文件当成历史。
+                        val scannedFiles = runCatching {
+                            scanSavedMediaFiles(saveDirectory, maxDepth = 4)
+                        }.getOrElse { error ->
+                            appLogger.error(
+                                "TransferHistoryViewModel",
+                                "Failed to scan saved images for history resolve: ${error.message}"
+                            )
+                            emptyList()
+                        }
+                        buildExistingHistoryCameraFiles(
+                            historyMetadataByPath = historyMetadataByPath,
+                            saveDirectory = saveDirectory,
+                            scannedFiles = scannedFiles
+                        ).map { file ->
                             val metadata = historyMetadataByPath[file.path.normalizedHistoryPath()]
+                                ?: historyMetadataByPath.entries
+                                    .firstOrNull { (key, _) ->
+                                        File(key).name.equals(file.name, ignoreCase = true)
+                                    }
+                                    ?.value
                             file.copy(
                                 modifiedTime = metadata?.transferTime ?: file.modifiedTime,
                                 size = metadata?.fileSize?.takeIf { it > 0L } ?: file.size
                             )
-                        }
-                        .sortedByDescending { it.modifiedTime }
+                        }.sortedByDescending { it.modifiedTime }
+                    }
                 }
             }.getOrElse { error ->
                 if (error is CancellationException) {
@@ -334,19 +349,6 @@ class TransferHistoryViewModel @Inject constructor(
             trimThumbnailCache(validPaths)
             _recentSavedImages.value = previewableFiles
             _selectedPaths.value = _selectedPaths.value.intersect(validPaths)
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    syncSavedImagesIntoHistory(previewableFiles)
-                }
-            }.onFailure { error ->
-                if (error is CancellationException) {
-                    throw error
-                }
-                appLogger.error(
-                    "TransferHistoryViewModel",
-                    "Failed to sync saved images into history: ${error.message}"
-                )
-            }
         }
     }
 
@@ -386,34 +388,6 @@ class TransferHistoryViewModel @Inject constructor(
             modifiedTime = modifiedTime,
             requestEdge = requestEdge
         )
-    }
-
-    private suspend fun syncSavedImagesIntoHistory(savedImages: List<CameraFile>) {
-        if (savedImages.isEmpty()) {
-            return
-        }
-
-        val existingPaths = transferTaskRepository.getHistorySnapshot()
-            .asSequence()
-            .flatMap { record ->
-                val paths = record.destinationPaths.ifEmpty { record.filePaths }
-                paths.asSequence()
-            }
-            .map { path -> File(path).absolutePath.lowercase() }
-            .toHashSet()
-
-        savedImages
-            .asSequence()
-            .filter { image -> image.path.lowercase() !in existingPaths }
-            .forEach { image ->
-                transferTaskRepository.seedCompletedHistoryEntry(
-                    taskId = buildSeedTaskId(image.path),
-                    taskLabel = image.name,
-                    destinationPath = image.path,
-                    fileSize = image.size,
-                    completedAt = System.currentTimeMillis()
-                )
-            }
     }
 
     private suspend fun loadHistoryMetadataByPath(): Map<String, HistoryFileMetadata> {
@@ -463,30 +437,22 @@ class TransferHistoryViewModel @Inject constructor(
             .toList()
     }
 
-    private fun buildSeedTaskId(path: String): String {
-        val bytes = path.lowercase().toByteArray(StandardCharsets.UTF_8)
-        return "saved-history-${UUID.nameUUIDFromBytes(bytes)}"
-    }
-
     private fun supportsThumbnail(file: CameraFile): Boolean {
         return file.type in PreviewableImageFileTypes || file.type == FileType.VIDEO
     }
 
 }
 
-internal fun mergeSavedAndHistoryFiles(
-    scannedFiles: List<CameraFile>,
+/**
+ * 历史页仅展示“传输记录中仍存在于磁盘的文件”。
+ * 目录扫描结果只用于补齐历史路径解析，不得单独成为列表数据源，
+ * 否则清空记录后会因保存目录仍有照片而自动恢复。
+ */
+internal fun historyOnlyPreviewFiles(
     historyFiles: List<CameraFile>
-): List<CameraFile> {
-    val scannedPaths = scannedFiles
-        .asSequence()
-        .map { it.path.normalizedHistoryPath() }
-        .toHashSet()
-
-    return scannedFiles + historyFiles.filter { file ->
-        file.path.normalizedHistoryPath() !in scannedPaths
-    }
-}
+): List<CameraFile> = historyFiles
+    .distinctBy { it.path.normalizedHistoryPath() }
+    .sortedByDescending { it.modifiedTime }
 
 internal fun scanSavedMediaFiles(
     saveDirectory: File?,
@@ -530,6 +496,10 @@ internal fun resolveHistoryFile(path: String, saveDirectory: File?): File? {
     if (!canSearchHistorySaveDirectory(path, recordedFile, saveDirectory)) return null
 
     val fileName = recordedFile.name.takeIf { it.isNotBlank() } ?: return null
+    // 优先直接拼路径探测：scoped storage 下 listFiles 可能为空，但 app 通过 MediaStore
+    // 写出的已知路径 File.exists() 通常仍可用（例如 Photo → Pictures/Photo）。
+    resolveHistoryFileByDirectCandidates(fileName, saveDirectory)?.let { return it }
+
     return buildHistorySearchDirectories(saveDirectory)
         .asSequence()
         .distinctBy { directory ->
@@ -560,8 +530,29 @@ private fun resolveHistoryFileFromScannedFiles(
     if (!canSearchHistorySaveDirectory(path, recordedFile, saveDirectory)) return null
 
     val fileName = recordedFile.name.takeIf { it.isNotBlank() } ?: return null
-    return scannedFilesByName[fileName.lowercase()]
+    scannedFilesByName[fileName.lowercase()]
         ?.takeIf { it.exists() && it.isFile }
+        ?.let { return it }
+
+    // 扫描可能因 scoped storage 列不出 Pictures/Photo；再尝试直接路径。
+    return resolveHistoryFileByDirectCandidates(fileName, saveDirectory)
+}
+
+/**
+ * 在保存目录及其 MediaStore 归一化变体下，用「目录 + 文件名」直接探测，
+ * 不依赖 listFiles（规避 Android 11+ 公共目录列举限制）。
+ */
+internal fun resolveHistoryFileByDirectCandidates(fileName: String, saveDirectory: File): File? {
+    if (fileName.isBlank()) return null
+    return buildHistorySearchDirectories(saveDirectory)
+        .asSequence()
+        .distinctBy { directory ->
+            runCatching { directory.canonicalPath }
+                .getOrDefault(directory.absolutePath)
+                .lowercase()
+        }
+        .map { directory -> File(directory, fileName) }
+        .firstOrNull { candidate -> candidate.exists() && candidate.isFile }
 }
 
 private fun canSearchHistorySaveDirectory(
@@ -569,25 +560,91 @@ private fun canSearchHistorySaveDirectory(
     recordedFile: File,
     saveDirectory: File
 ): Boolean {
-    val saveDirectoryPath = runCatching { saveDirectory.canonicalPath }
-        .getOrDefault(saveDirectory.absolutePath)
+    if (path.contains("transfer-staging", ignoreCase = true) ||
+        path.contains("ftp-inbox", ignoreCase = true)
+    ) {
+        return true
+    }
+
     val recordedPath = runCatching { recordedFile.canonicalPath }
         .getOrDefault(recordedFile.absolutePath)
-    return path.contains("transfer-staging", ignoreCase = true) ||
-        recordedPath == saveDirectoryPath ||
-        recordedPath.startsWith("$saveDirectoryPath${File.separator}")
+    val recordedParent = runCatching { recordedFile.parentFile?.canonicalPath }
+        .getOrNull()
+        ?: recordedFile.parent
+        ?: return false
+
+    // 允许在保存目录及其 Pictures/DCIM/Movies 变体下做文件名回退
+    // （MediaStore 常把 `Photo` 归一化到 `Pictures/Photo`）。
+    return buildHistorySearchDirectories(saveDirectory).any { variant ->
+        val variantPath = runCatching { variant.canonicalPath }
+            .getOrDefault(variant.absolutePath)
+        recordedPath == variantPath ||
+            recordedPath.startsWith("$variantPath${File.separator}") ||
+            recordedParent.equals(variantPath, ignoreCase = true) ||
+            isMediaStoreNormalizedSibling(recordedParent, variantPath)
+    }
+}
+
+/**
+ * 判断历史记录父目录与搜索目录是否为 MediaStore 归一化前后的兄弟关系，
+ * 例如 `/storage/emulated/0/Photo` ↔ `/storage/emulated/0/Pictures/Photo`。
+ */
+internal fun isMediaStoreNormalizedSibling(recordedParentPath: String, searchDirectoryPath: String): Boolean {
+    val recorded = recordedParentPath.replace('\\', '/').trimEnd('/')
+    val search = searchDirectoryPath.replace('\\', '/').trimEnd('/')
+    if (recorded.isBlank() || search.isBlank()) return false
+    if (recorded.equals(search, ignoreCase = true)) return true
+
+    val recordedRelative = stripPublicMediaRoot(volumeRelativePath(recorded))
+    val searchRelative = stripPublicMediaRoot(volumeRelativePath(search))
+    return recordedRelative.isNotBlank() &&
+        recordedRelative.equals(searchRelative, ignoreCase = true)
+}
+
+/** `/storage/emulated/0/Photo` → `Photo`；`/storage/XXXX-XXXX/DCIM` → `DCIM`。 */
+internal fun volumeRelativePath(absolutePath: String): String {
+    val normalized = absolutePath.replace('\\', '/').trimEnd('/')
+    val primaryMatch = Regex("""^/storage/[^/]+/\d+/(.*)$""").find(normalized)
+    if (primaryMatch != null) {
+        return primaryMatch.groupValues[1]
+    }
+    val secondaryMatch = Regex("""^/storage/[^/]+/(.*)$""").find(normalized)
+    if (secondaryMatch != null) {
+        return secondaryMatch.groupValues[1]
+    }
+    return normalized.trim('/')
+}
+
+private fun stripPublicMediaRoot(relativePath: String): String {
+    val trimmed = relativePath.trim('/')
+    if (trimmed.isBlank()) return ""
+    val mediaRoots = setOf("pictures", "dcim", "movies", "download", "documents")
+    val first = trimmed.substringBefore('/').lowercase()
+    return if (first in mediaRoots) {
+        trimmed.substringAfter('/', missingDelimiterValue = "")
+    } else {
+        trimmed
+    }
 }
 
 internal fun buildHistorySearchDirectories(saveDirectory: File): List<File> {
+    val externalRoot = runCatching {
+        Environment.getExternalStorageDirectory().absolutePath
+    }.getOrNull()
+    return buildHistorySearchDirectories(saveDirectory, externalRoot)
+}
+
+/**
+ * @param externalStorageRoot 可注入，便于 JVM 单测；为 null 时按 `/storage/...` 路径启发式解析。
+ */
+internal fun buildHistorySearchDirectories(
+    saveDirectory: File,
+    externalStorageRoot: String?
+): List<File> {
     val directories = mutableListOf(saveDirectory)
     val normalizedPath = saveDirectory.absoluteFile.path.replace('\\', '/').trimEnd('/')
-    val externalStorageRoot = Environment.getExternalStorageDirectory().absolutePath.replace('\\', '/').trimEnd('/')
-    val externalRootMarkers = listOf("$externalStorageRoot/")
-    val marker = externalRootMarkers.firstOrNull { normalizedPath.contains(it, ignoreCase = true) }
+    val (rootPath, relativePath) = resolveExternalRootAndRelative(normalizedPath, externalStorageRoot)
         ?: return directories
-    val markerStart = normalizedPath.indexOf(marker, ignoreCase = true)
-    val rootPath = normalizedPath.substring(0, markerStart + marker.length).trimEnd('/')
-    val relativePath = normalizedPath.substring(markerStart + marker.length).trim('/')
     if (rootPath.isBlank() || relativePath.isBlank()) return directories
 
     val firstSegment = relativePath.substringBefore('/').lowercase()
@@ -599,6 +656,36 @@ internal fun buildHistorySearchDirectories(saveDirectory: File): List<File> {
         directories += File(rootPath, "Movies/$relativePath")
     }
     return directories
+}
+
+private fun resolveExternalRootAndRelative(
+    normalizedPath: String,
+    externalStorageRoot: String?
+): Pair<String, String>? {
+    val configuredRoot = externalStorageRoot
+        ?.replace('\\', '/')
+        ?.trimEnd('/')
+        ?.takeIf { it.isNotBlank() }
+    if (configuredRoot != null) {
+        val marker = "$configuredRoot/"
+        val markerStart = normalizedPath.indexOf(marker, ignoreCase = true)
+        if (markerStart >= 0) {
+            val rootPath = normalizedPath.substring(0, markerStart + marker.length).trimEnd('/')
+            val relativePath = normalizedPath.substring(markerStart + marker.length).trim('/')
+            return rootPath to relativePath
+        }
+    }
+
+    // JVM/无 Environment 时：/storage/emulated/0/Photo → root=/storage/emulated/0, rel=Photo
+    val primaryMatch = Regex("""^(/storage/[^/]+/\d+)/(.*)$""").find(normalizedPath)
+    if (primaryMatch != null) {
+        return primaryMatch.groupValues[1] to primaryMatch.groupValues[2]
+    }
+    val secondaryMatch = Regex("""^(/storage/[^/]+)/(.*)$""").find(normalizedPath)
+    if (secondaryMatch != null) {
+        return secondaryMatch.groupValues[1] to secondaryMatch.groupValues[2]
+    }
+    return null
 }
 
 private val TRANSFER_SUPPORTED_VIEW_MODES = setOf(

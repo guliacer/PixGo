@@ -460,7 +460,15 @@ internal fun formatSavePathDisplay(
 ): String {
     val normalizedPath = path.trim().ifBlank { DEFAULT_SAVE_PATH }
     if (!normalizedPath.startsWith("content://", ignoreCase = true)) {
-        return normalizedPath
+        // 相对路径在 Android 上实际落到公共媒体目录（如 Pictures/Photo）
+        val displayRelative = com.pixgo.app.core.file.FileSaveHelper.normalizePublicRelativeSavePath(
+            normalizedPath.trimStart('/')
+        )
+        return if (normalizedPath.startsWith("/")) {
+            normalizedPath
+        } else {
+            displayRelative
+        }
     }
 
     val uri = Uri.parse(normalizedPath)

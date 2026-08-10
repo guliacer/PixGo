@@ -136,9 +136,28 @@ USB 有線取り込み · FTP 無線受信 · 閲覧と選択 · キュー転送
 
 #### PixGo について
 
-実際のバージョンは `app/build.gradle.kts` の `versionName` が正です。
+実際のバージョンは `app/build.gradle.kts` の `versionName` が正です（現在 **1.0.1**）。
 
 <img src="./photo/06-about.webp" alt="About" width="360" />
+
+---
+
+## 🧾 更新履歴
+
+技術詳細は [CHANGELOG.md](CHANGELOG.md)。ここではユーザー向けの要点のみ。
+
+### V1.0.1（2026-08-10）
+
+- 「アルバムへ自動同期」オフ時に FTP ファイルが専用領域へ落ちて見つからない問題を修正
+- 転送履歴の「クリア」後に保存フォルダ走査で項目が復活する問題を修正
+- 履歴から連続でホームへ戻ると白画面になる問題を修正
+- MediaStore パス正規化により完了済み FTP 写真が履歴に出ない問題を修正
+- ローカル / 履歴の大画像ビューに「共有」を追加
+
+### V1.0.0（2026-07-27）
+
+- 初回正式版：USB 取り込み、FTP 受信、転送履歴、設定とセキュリティ基線
+- Sony / DJI サムネイルと転送性能、バックアップと整合性の強化
 
 ---
 
@@ -281,4 +300,4 @@ Clean Architecture + MVVM · Jetpack Compose · Hilt · Coroutines · Room
 - Email: guliacer556@gmail.com
 - WeChat: 1504481883（緊急）
 
-最終更新: 2026-08-08
+最終更新: 2026-08-10

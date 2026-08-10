@@ -204,7 +204,11 @@ fun PixGoApp(
                 onPermissionCheckClick = { navController.navigate(PermissionRoute) },
                 onTutorialClick = { navController.navigate(OnboardingRoute) },
                 onSettingsClick = { navController.navigate(SettingsRoute) },
-                onTransferHistoryClick = { navController.navigate(TransferHistoryRoute) },
+                onTransferHistoryClick = {
+                    navController.navigate(TransferHistoryRoute) {
+                        launchSingleTop = true
+                    }
+                },
                 onFtpClick = { navController.navigate(FtpBrowserRoute) },
                 downloadedImages = recentSavedImages,
                 downloadedThumbnailBitmaps = historyThumbnailBitmaps,
@@ -362,7 +366,8 @@ fun PixGoApp(
             TransferHistoryScreen(
                 viewModel = transferHistoryViewModel,
                 onBackClick = {
-                    navController.safePopBackStack(appLogger, "TransferHistory")
+                    // 始终安全回到首页，避免连点返回把起始目的地弹出后 NavHost 变空白（白屏）。
+                    navController.safeNavigateToHome(appLogger, "TransferHistory")
                 },
                 onPreviewOpen = { request ->
                     navController.navigate(
@@ -592,36 +597,55 @@ internal fun resolveNavigationSelectedCamera(
 
 internal fun NavController.safeNavigateToHome(appLogger: AppLogger, tag: String) {
     try {
-        if (!popBackStack(HomeRoute, inclusive = false)) {
-            try {
-                navigate(HomeRoute) {
-                    popUpTo(HomeRoute) { inclusive = false }
-                    launchSingleTop = true
-                }
-            } catch (_: Exception) {
-                appLogger.warning(tag, "navigate to Home failed")
-            }
+        val alreadyOnHome = currentBackStackEntry?.destination?.route
+            ?.contains("HomeRoute", ignoreCase = false) == true &&
+            previousBackStackEntry == null
+        if (alreadyOnHome) {
+            return
         }
-    } catch (_: Exception) {
-        appLogger.warning(tag, "popBackStack exception")
+        if (popBackStack(HomeRoute, inclusive = false)) {
+            return
+        }
+        try {
+            navigate(HomeRoute) {
+                // 清掉 Home 之上的全部路由，但绝不 inclusive 掉 Home 本身。
+                popUpTo(graph.startDestinationId) { inclusive = false }
+                launchSingleTop = true
+            }
+        } catch (error: Exception) {
+            appLogger.warning(tag, "navigate to Home failed: ${error.message}")
+        }
+    } catch (error: Exception) {
+        appLogger.warning(tag, "safeNavigateToHome exception: ${error.message}")
     }
 }
 
 internal fun NavController.safePopBackStack(appLogger: AppLogger, tag: String) {
     try {
-        popBackStack()
-    } catch (_: Exception) {
-        appLogger.warning(tag, "popBackStack exception")
+        // 没有上一页时禁止 pop，否则会把起始目的地弹出，NavHost 变空白屏。
+        if (previousBackStackEntry == null) {
+            appLogger.warning(tag, "popBackStack skipped: no previous entry")
+            return
+        }
+        if (!popBackStack()) {
+            appLogger.warning(tag, "popBackStack returned false")
+        }
+    } catch (error: Exception) {
+        appLogger.warning(tag, "popBackStack exception: ${error.message}")
     }
 }
 
 internal fun NavController.safePopBackStackOrHome(appLogger: AppLogger, tag: String) {
     try {
+        if (previousBackStackEntry == null) {
+            safeNavigateToHome(appLogger, tag)
+            return
+        }
         if (!popBackStack()) {
             safeNavigateToHome(appLogger, tag)
         }
-    } catch (_: Exception) {
-        appLogger.warning(tag, "popBackStack exception")
+    } catch (error: Exception) {
+        appLogger.warning(tag, "popBackStack exception: ${error.message}")
         safeNavigateToHome(appLogger, tag)
     }
 }

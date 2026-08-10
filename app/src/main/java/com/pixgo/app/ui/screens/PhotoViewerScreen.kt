@@ -286,6 +286,10 @@ fun PhotoViewerScreen(
                             dismissTransientMenus()
                             viewModel.downloadCurrentToPhone()
                         },
+                        onShare = {
+                            dismissTransientMenus()
+                            viewModel.shareCurrentOriginal(context)
+                        },
                         onRotate = {
                             dismissTransientMenus()
                             viewModel.rotateCurrent()
@@ -354,6 +358,10 @@ fun PhotoViewerScreen(
                             dismissTransientMenus()
                             viewModel.rotateCurrent()
                         },
+                        onShare = {
+                            dismissTransientMenus()
+                            viewModel.shareCurrentOriginal(context)
+                        },
                         onShowInfo = {
                             dismissTransientMenus()
                             showInfoDialog = true
@@ -370,7 +378,8 @@ fun PhotoViewerScreen(
                             viewModel.setCurrentRating(rating)
                             dismissTransientMenus()
                         },
-                        showRatingPanel = showRatingPanel
+                        showRatingPanel = showRatingPanel,
+                        isShareRequestInFlight = state.isShareRequestInFlight
                     )
                 }
             }

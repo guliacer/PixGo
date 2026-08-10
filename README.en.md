@@ -136,9 +136,28 @@ The save folder is the primary destination. “Auto sync to gallery” only publ
 
 #### About PixGo
 
-The live version is `versionName` in `app/build.gradle.kts`.
+The live version is `versionName` in `app/build.gradle.kts` (currently **1.0.1**).
 
 <img src="./photo/06-about.webp" alt="About" width="360" />
+
+---
+
+## 🧾 Release notes
+
+Full technical changelog: [CHANGELOG.md](CHANGELOG.md). Highlights only below.
+
+### V1.0.1 (2026-08-10)
+
+- Fix FTP files landing in private app storage when “sync to gallery” is off
+- Fix transfer history “Clear” resurrecting entries from disk scans
+- Fix blank screen after rapid back-to-home from history
+- Fix completed FTP photos missing from history due to MediaStore path normalization
+- Add Share on local / history full-screen viewer
+
+### V1.0.0 (2026-07-27)
+
+- First stable release: USB import, FTP receive, transfer history, settings & security baseline
+- Sony / DJI thumbnail & transfer performance; backup & integrity hardening
 
 ---
 
@@ -281,4 +300,4 @@ Open source: libaums, Apache FTP Server, Jetpack Compose; theme inspiration from
 - Email: guliacer556@gmail.com
 - WeChat: 1504481883 (urgent)
 
-Last updated: 2026-08-08
+Last updated: 2026-08-10

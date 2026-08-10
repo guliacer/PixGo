@@ -1,8 +1,8 @@
 # PixGo 项目开发约束
 
 **项目**: PixGo - Android 相机照片快速传输应用  
-**版本**: V1.0.0  
-**最后更新**: 2026-06-17
+**版本**: V1.0.1  
+**最后更新**: 2026-08-10
 
 ---
 
@@ -192,18 +192,18 @@ sealed class OperationState {
 ```kotlin
 android {
     defaultConfig {
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 }
 ```
 
 #### 同步检查点
 - [ ] `CHANGELOG.md` 更新
-- [ ] Git tag `v1.0.0`
-- [ ] About 页面显示 `1.0.0`
+- [ ] Git tag `v1.0.1`
+- [ ] About 页面显示 `1.0.1`
 - [ ] 发布说明准备
-- [ ] APK 文件名 `pixgo-1.0.0.apk`
+- [ ] APK 文件名 `pixgo-1.0.1.apk`
 
 #### 发布前检查脚本
 ```bash

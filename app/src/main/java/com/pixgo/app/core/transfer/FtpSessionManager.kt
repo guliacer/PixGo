@@ -166,15 +166,19 @@ class FtpSessionManager @Inject constructor(
 
     fun syncSavePath(savePath: String) {
         configuredSavePath = savePath
-        val targetDirectory = runCatching { activeSaveDirectory ?: resolveConfiguredDirectory() }.getOrNull()
+        val inboxDirectory = runCatching { activeSaveDirectory ?: resolveConfiguredDirectory() }.getOrNull()
+        val visibleSaveDirectory = runCatching { resolveUserVisibleSaveDirectory() }.getOrNull()
+            ?: inboxDirectory
             ?: return
         _uiState.update {
             it.copy(
-                saveDirectoryPath = targetDirectory.absolutePath,
+                // UI 展示最终用户可见保存目录，避免把 ftp-inbox 私有路径当成“设置中的保存位置”
+                saveDirectoryPath = visibleSaveDirectory.absolutePath,
                 receivedFiles = if (receivedFilesCleared) {
                     emptyList()
                 } else {
-                    runCatching { FtpServer.listReceivedFiles(targetDirectory) }.getOrDefault(emptyList())
+                    val scanDir = inboxDirectory ?: visibleSaveDirectory
+                    runCatching { FtpServer.listReceivedFiles(scanDir) }.getOrDefault(emptyList())
                 }
             )
         }
@@ -258,12 +262,13 @@ class FtpSessionManager @Inject constructor(
             if (server.start(credentials)) {
                 ftpServer = server
                 activeSaveDirectory = saveDirectory
+                val visibleSaveDirectory = resolveUserVisibleSaveDirectory()
                 _uiState.update {
                     it.copy(
                         isServerStarted = true,
                         serverError = null,
                         importNotice = null,
-                        saveDirectoryPath = saveDirectory.absolutePath,
+                        saveDirectoryPath = visibleSaveDirectory.absolutePath,
                         receivedFiles = server.getReceivedFiles(),
                         activeTransfer = null,
                         username = credentials.username,
@@ -299,7 +304,8 @@ class FtpSessionManager @Inject constructor(
             return
         }
 
-        val saveDirectory = resolveConfiguredDirectory()
+        val inboxDirectory = resolveConfiguredDirectory()
+        val visibleSaveDirectory = resolveUserVisibleSaveDirectory()
         scope.launch {
             val credentials = saveCurrentCredentials(port) ?: return@launch
             _uiState.update {
@@ -309,11 +315,11 @@ class FtpSessionManager @Inject constructor(
                         language,
                         AppStringKey.FTP_SETTINGS_SAVED
                     ),
-                    saveDirectoryPath = saveDirectory.absolutePath,
+                    saveDirectoryPath = visibleSaveDirectory.absolutePath,
                     receivedFiles = if (receivedFilesCleared) {
                         emptyList()
                     } else {
-                        runCatching { FtpServer.listReceivedFiles(saveDirectory) }.getOrDefault(emptyList())
+                        runCatching { FtpServer.listReceivedFiles(inboxDirectory) }.getOrDefault(emptyList())
                     },
                     username = credentials.username,
                     password = credentials.password,
@@ -345,15 +351,16 @@ class FtpSessionManager @Inject constructor(
         sessionCameraTransferTotalSource = ""
         sessionTotalBytes = 0L
 
-        val saveDirectory = resolveConfiguredDirectory()
+        val inboxDirectory = resolveConfiguredDirectory()
+        val visibleSaveDirectory = resolveUserVisibleSaveDirectory()
         _uiState.update {
             it.copy(
                 isServerStarted = false,
                 serverError = null,
                 importNotice = if (preserveNotice) it.importNotice else null,
-                saveDirectoryPath = saveDirectory.absolutePath,
+                saveDirectoryPath = visibleSaveDirectory.absolutePath,
                 receivedFiles = if (receivedFilesCleared) emptyList()
-                    else FtpServer.listReceivedFiles(saveDirectory),
+                    else FtpServer.listReceivedFiles(inboxDirectory),
                 activeTransfer = null,
                 configErrors = emptyList()
             )
@@ -547,7 +554,10 @@ class FtpSessionManager @Inject constructor(
                 remotePath,
                 sourceCameraAddress
             )
-            val displayDirectory = activeSaveDirectory ?: resolveConfiguredDirectory()
+            val inboxDirectory = activeSaveDirectory ?: resolveConfiguredDirectory()
+            val visibleSaveDirectory = resolveUserVisibleSaveDirectory()
+            val finalizedFile = result.finalizedFile
+                ?.takeIf { it.exists() && it.isFile }
             _uiState.update { state ->
                 state.copy(
                     importNotice = when {
@@ -556,10 +566,18 @@ class FtpSessionManager @Inject constructor(
                         result.message != null -> result.message
                         else -> state.importNotice
                     },
+                    saveDirectoryPath = visibleSaveDirectory.absolutePath,
                     receivedFiles = if (receivedFilesCleared) {
                         emptyList()
                     } else {
-                        FtpServer.listReceivedFiles(displayDirectory)
+                        // MediaStore 可能把 SAF/旧相对路径规范到 Pictures；直接加入 finalizer 返回的真实文件。
+                        val inboxFiles = runCatching { FtpServer.listReceivedFiles(inboxDirectory) }
+                            .getOrDefault(emptyList())
+                        val savedFiles = runCatching { FtpServer.listReceivedFiles(visibleSaveDirectory) }
+                            .getOrDefault(emptyList())
+                        (listOfNotNull(finalizedFile) + inboxFiles + savedFiles)
+                            .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+                            .sortedByDescending { it.lastModified() }
                     }
                 )
             }
@@ -609,6 +627,12 @@ class FtpSessionManager @Inject constructor(
     }
 
     private fun resolveConfiguredDirectory(): File {
+        // FTP 服务 home 使用应用可写收件箱；最终落盘由 FtpImportCoordinator → TransferImportFinalizer
+        // 再移动到用户配置的保存目录（公共 Pictures/… 或 SAF）。
+        return fileSaveHelper.getFtpInboxDirectory()
+    }
+
+    private fun resolveUserVisibleSaveDirectory(): File {
         return fileSaveHelper.resolveEffectiveSaveDirectory(configuredSavePath)
     }
 
@@ -680,7 +704,7 @@ class FtpSessionManager @Inject constructor(
                 it.copy(
                     serverError = error,
                     configErrors = emptyList(),
-                    saveDirectoryPath = directory.absolutePath
+                    saveDirectoryPath = resolveUserVisibleSaveDirectory().absolutePath
                 )
             }
             return null

@@ -1,9 +1,9 @@
 # PixGo 项目开发方案
 
 **项目**: PixGo - Android 相机照片快速传输应用  
-**版本**: V1.0.0（`versionName = "1.0.0"` / `versionCode = 1`）  
+**版本**: V1.0.1（`versionName = "1.0.1"` / `versionCode = 2`；基线能力见 V1.0.0）  
 **创建日期**: 2026-06-17  
-**最后更新**: 2026-07-27  
+**最后更新**: 2026-08-10  
 **文档类型**: 项目开发方案 / 功能落实核对
 
 ---
@@ -227,7 +227,7 @@ docs/decisions/              # ADR-0001 … ADR-0004
 | 缩略图方向 | 正确 | 主图 EXIF orientation |
 | MTP 缓存预算 | 缩略图 16MB + partial 32MB | 防 OOM |
 | 传输速度 UI | 有 | 速度 + 剩余时间 |
-| 版本 | 1.0.0 / code 1 | `app/build.gradle.kts` |
+| 版本 | 1.0.1 / code 2 | `app/build.gradle.kts` |
 
 真机验证以 ILCE-7C 等设备日志与 ADR-0004 为准。
 
@@ -243,12 +243,12 @@ docs/decisions/              # ADR-0001 … ADR-0004
 ./gradlew lint
 ```
 
-### 发布核对（V1.0.0）
+### 发布核对（V1.0.1）
 
-- [x] `versionName` / `versionCode` = 1.0.0 / 1
+- [x] `versionName` / `versionCode` = 1.0.1 / 2
 - [x] README / CHANGELOG 当前版本说明一致
 - [x] 核心功能源码存在且可编译（`assembleDebug` 已通过）
-- [ ] Git tag `v1.0.0`（发布时打）
+- [ ] Git tag `v1.0.1`（发布时打）
 - [ ] GitHub Release + APK（发布时）
 - [ ] 多机型抽检 USB + FTP（发布前建议）
 

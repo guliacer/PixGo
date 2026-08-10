@@ -1500,12 +1500,22 @@ private fun TransferThumbnailContent(
             .background(PixGoTheme.extendedColors.outlineFaint)
     ) {
         if (validBitmap != null) {
-            Image(
-                bitmap = validBitmap.asImageBitmap(),
-                contentDescription = file.name,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+            // asImageBitmap 在 Bitmap 被并发 recycle 时会抛异常，导致整页白屏；失败时回退占位。
+            val imageBitmap = runCatching { validBitmap.asImageBitmap() }.getOrNull()
+            if (imageBitmap != null) {
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = file.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(PixGoTheme.extendedColors.outlineFaint)
+                )
+            }
         } else {
             Box(
                 modifier = Modifier
