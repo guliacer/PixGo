@@ -174,7 +174,7 @@ USB 有線取り込み · FTP 無線受信 · 閲覧と選択 · キュー転送
 
 ### インストール
 
-1. **ダウンロード** [GitHub Releases](https://github.com/guliacer/PixGo/releases) から最新の `PixGo-vX.X.X.apk`（任意で `checksums.txt`）
+1. **ダウンロード** [GitHub Releases](https://github.com/guliacer/PixGo/releases) から最新の `pixgo-1.0.1.apk`（任意で `checksums.txt`）
 2. **インストール** 提供元不明のアプリを許可してから導入
 3. **権限付与** メディア・通知など必要な権限を案内どおりに許可  
    （[ホームと案内](#-ホームと案内) を参照）

@@ -174,7 +174,7 @@ USB 有线导入 · FTP 无线接收 · 浏览选择 · 队列传输 · 历史�
 
 ### 安装步骤
 
-1. **下载** [GitHub Releases](https://github.com/guliacer/PixGo/releases) 中的最新 `PixGo-vX.X.X.apk`（可选对照 `checksums.txt`）
+1. **下载** [GitHub Releases](https://github.com/guliacer/PixGo/releases) 中的最新 `pixgo-1.0.1.apk`（可选对照 `checksums.txt`）
 2. **安装** 允许未知来源后安装
 3. **授权** 按引导完成媒体访问、通知等必要权限  
    （可对照上方 [首页与引导](#-首页与引导)）

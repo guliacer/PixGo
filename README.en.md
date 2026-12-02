@@ -174,7 +174,7 @@ Full technical changelog: [CHANGELOG.md](CHANGELOG.md). Highlights only below.
 
 ### Install
 
-1. **Download** the latest `PixGo-vX.X.X.apk` from [GitHub Releases](https://github.com/guliacer/PixGo/releases) (optional `checksums.txt`)
+1. **Download** the latest `pixgo-1.0.1.apk` from [GitHub Releases](https://github.com/guliacer/PixGo/releases) (optional `checksums.txt`)
 2. **Install** after allowing unknown sources
 3. **Grant permissions** for media access, notifications, and so on  
    (see [Home & onboarding](#-home--onboarding))

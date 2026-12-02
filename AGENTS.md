@@ -2,7 +2,7 @@
 
 **项目**: PixGo - Android 相机照片快速传输应用  
 **版本事实源**: `W:\PixGo\app\build.gradle.kts`  
-**规则文件版本**: 2026-06-17  
+**规则文件版本**: 2026-12-02
 **适用工具**: Codex / Claude Code / Cursor / Trae 等 AI 编程代理  
 
 ---
@@ -16,17 +16,17 @@
 ## 01-人设与开发准则
 
 ### R01: AI Coder 必须先读上下文再改代码
-**断言**: 修改任意生产代码前，必须读取本文件、相关源码文件、相关测试文件，以及 Gradle 版本目录；若未读取 `W:\PixGo\gradle\libs.versions.toml` 就新增或升级依赖，判定违规。  
+**断言**: 修改任意生产代码前，必须读取本文件、相关源码文件、现存验证资料，以及 Gradle 版本目录；若未读取 `W:\PixGo\gradle\libs.versions.toml` 就新增或升级依赖，判定违规。
 **示例**:
 ```powershell
 Get-Content -Raw AGENTS.md
 Get-Content -Raw gradle\libs.versions.toml
 rg -n "class TransferManager|data class TransferUiState" app\src\main\java
 ```
-**违规特征**: 未查看现有 ViewModel/Repository/DI 写法就新增平行实现；凭记忆填写依赖版本；未读测试就修改核心传输逻辑。
+**违规特征**: 未查看现有 ViewModel/Repository/DI 写法就新增平行实现；凭记忆填写依赖版本；未读核心实现和验证资料就修改传输逻辑。
 
 ### R02: 变更入口必须按影响面分类
-**断言**: Bug 修复、兼容性性能优化、UI 微调、日志/注释、测试补充可直接实施；新增功能/API、架构变更、数据库 schema 修改、安全权限变更、第三方依赖新增或升级、破坏性变更必须先在 `W:\PixGo\.Codex\plans\` 写方案并获得确认。  
+**断言**: Bug 修复、兼容性性能优化、UI 微调、日志/注释可直接实施；新增功能/API、架构变更、数据库 schema 修改、安全权限变更、第三方依赖新增或升级、破坏性变更必须先在 `W:\PixGo\.Codex\plans\` 写方案并获得确认。
 **示例**:
 ```markdown
 # .Codex/plans/ftp-keystore-hardening.md
@@ -35,14 +35,14 @@ rg -n "class TransferManager|data class TransferUiState" app\src\main\java
 FTP 凭据不能以明文或固定弱密码保存。
 
 ## 影响
-影响 FTP 登录、设置页、DataStore 凭据迁移和安全测试。
+影响 FTP 登录、设置页、DataStore 凭据迁移和重启恢复验证。
 
 ## 方案
 使用 Android Keystore 包装密钥，DataStore 仅保存加密后的凭据。
 
 ## 完成标准
-- `./gradlew test` 通过
-- `FtpCredentialManagerTest` 覆盖迁移和重启恢复
+- `powershell -File scripts/build.ps1 -Mode Baseline` 通过
+- 真机验证凭据迁移、重启恢复及日志脱敏
 ```
 **违规特征**: 直接改 Room schema 但未写 migration 方案；直接新增 WebDAV/云同步功能；直接引入 OkHttp/Retrofit 等新依赖。
 
@@ -51,16 +51,16 @@ FTP 凭据不能以明文或固定弱密码保存。
 **示例**:
 ```text
 修改: W:\PixGo\app\src\main\java\com\pixgo\app\core\transfer\TransferManager.kt
-验证: ./gradlew test --tests "com.pixgo.app.core.transfer.*" 通过
-未运行: connectedAndroidTest，当前未连接设备
+验证: powershell -File scripts/build.ps1 -Mode Debug 通过
+未执行: 实际相机传输，当前未连接相机
 ```
-**违规特征**: 只说“已优化”“应该没问题”；隐藏测试失败；把未执行的真机验证写成已完成。
+**违规特征**: 只说“已优化”“应该没问题”；隐藏验证失败；把未执行的真机验证写成已完成。
 
 ### R04: 不做无边界重构
 **断言**: 单次任务不得重写整层架构、替换技术栈、重命名大批文件或移动跨模块职责，除非用户明确要求并已有 `.Codex/plans/` 方案。  
 **示例**:
 ```text
-允许: 在 TransferManager 中修复断点续传状态恢复 bug，并补充单元测试。
+允许: 在 TransferManager 中修复断点续传状态恢复 bug，并验证恢复链路。
 禁止: 把全部 ViewModel 改成新的状态管理框架，或把 Compose UI 全面重做。
 ```
 **违规特征**: 为了修一个按钮文案改动整个主题系统；为了解决一个 DAO 查询问题重写数据库层。
@@ -77,18 +77,17 @@ FTP 凭据不能以明文或固定弱密码保存。
 dependencies {
     implementation(libs.room.runtime)
     implementation(libs.datastore.preferences)
-    androidTestImplementation(libs.compose.ui.test.junit4)
 }
 ```
 **违规特征**: `implementation("androidx.room:room-runtime:2.7.0")`；未更新版本目录却直接添加 `implementation("...")`。
 
 ### R06: 当前技术栈事实不得臆造
-**断言**: PixGo 当前锁定为 Android Gradle Plugin `8.7.3`、Gradle `8.10.2`、Kotlin `2.1.20`、KSP `2.1.20-1.0.31`、Java `17`、Compose BOM `2025.05.01`、Room `2.7.0`、Hilt `2.55`；文档和代码不得写入不一致版本。  
+**断言**: PixGo 当前锁定为 Android Gradle Plugin `8.9.3`、Gradle `8.11.1`、Kotlin `2.1.20`、KSP `2.1.20-1.0.31`、Java `17`、Compose BOM `2025.05.01`、Room `2.7.0`、Hilt `2.55`；文档和代码不得写入不一致版本。
 **示例**:
 ```toml
 # gradle/libs.versions.toml
 [versions]
-agp = "8.7.3"
+agp = "8.9.3"
 kotlin = "2.1.20"
 compose-bom = "2025.05.01"
 room = "2.7.0"
@@ -168,15 +167,10 @@ class FtpCredentialManager @Inject constructor(
 ```
 **违规特征**: `ftpCredentialManager.kt`；`DefaultFtpPort` 常量；`activity-Main.xml`。
 
-### R12: 测试文件不得放项目根目录
-**断言**: JVM 单元测试必须放 `W:\PixGo\app\src\test\java\com\pixgo\app\`，仪器化/Compose 测试必须放 `W:\PixGo\app\src\androidTest\java\com\pixgo\app\`，E2E 脚本才可放 `W:\PixGo\tests\`。  
-**示例**:
-```text
-app/src/test/java/com/pixgo/app/core/transfer/TransferResumePolicyTest.kt
-app/src/androidTest/java/com/pixgo/app/data/database/MigrationTest.kt
-tests/usb-transfer-e2e.ps1
-```
-**违规特征**: `W:\PixGo\TransferManagerTest.kt`；把 Compose UI 测试放到 `app/src/test` 且依赖设备 API。
+### R12: 当前基线不保留测试文件
+**断言**: 根据用户 2026-12-02 的明确指令，移除 JVM 测试、仪器化测试、E2E 脚本及测试专用依赖。不得在后续普通开发中自行恢复测试目录或依赖；恢复测试应作为用户明确要求的独立任务。生产使用的 PixGoTestTags、baseline profile 和 Room schema 必须保留。
+**未来恢复时的目录**: JVM 为 app/src/test，仪器化为 app/src/androidTest，E2E 为 tests/；不得把测试文件放在项目根目录。
+**违规特征**: 删除被生产 Screen 引用的界面标识；构建仍引用已删除的测试库；无需求重建测试套件。
 
 ---
 
@@ -392,18 +386,9 @@ val currentLanguage: StateFlow<AppLanguage> = settingsRepository.currentLanguage
 
 ## 08-数据库与状态管理规范
 
-### R28: Room schema 变更必须包含 migration 与测试
-**断言**: 修改 `@Entity`、DAO schema、`PixGoDatabase` version 时，必须导出 schema 到 `W:\PixGo\app\schemas`，并补充 `W:\PixGo\app\src\androidTest\java\com\pixgo\app\data\database\MigrationTest.kt` 或同目录迁移测试。  
-**示例**:
-```kotlin
-@Database(
-    entities = [TransferRecordEntity::class],
-    version = 12,
-    exportSchema = true
-)
-abstract class PixGoDatabase : RoomDatabase()
-```
-**违规特征**: 只改 entity 字段不升 version；删除字段无 migration；schema 文件未更新。
+### R28: Room schema 变更必须包含 migration 与迁移验证
+**断言**: 修改 Entity、DAO schema 或 PixGoDatabase version 前必须先完成方案；保留完整 migration，并导出 schema 到 app/schemas。当前数据库为 version 10，历史 schema 5/8/9/10 是升级依据，不能按测试文件删除。变更后必须以旧版数据升级安装、迁移回放或用户认可的验证方式记录数据完整性；未执行时明确原因。
+**违规特征**: 只改 entity 不升 version；删除字段无 migration；清理历史 schema；把编译成功写成迁移验证通过。
 
 ### R29: DataStore 只保存偏好与轻量安全配置
 **断言**: DataStore Preferences `1.1.4` 用于设置、语言、FTP 加密凭据等轻量键值；大量传输历史、文件索引、可查询数据必须进入 Room。  
@@ -438,28 +423,23 @@ class SettingsViewModel @Inject constructor(
 
 ---
 
-## 09-测试与发布规范
+## 09-验证与发布规范
 
-### R32: 核心链路必须有闭环测试
-**断言**: 文件传输、设备连接识别、文件类型判断、缩略图加载、数据库操作、安全凭据必须有单元测试或仪器化测试；核心传输与安全模块目标覆盖率为 80%，项目阶段整体目标为 60%。  
-**示例**:
-```text
-app/src/test/java/com/pixgo/app/core/transfer/TransferResumePolicyTest.kt
-app/src/test/java/com/pixgo/app/core/security/FtpCredentialManagerTest.kt
-app/src/androidTest/java/com/pixgo/app/data/database/MigrationTest.kt
-```
-**违规特征**: 修复 FTP 凭据但没有安全测试；修改缩略图缓存但没有 OOM/边界测试；只手工点击验证。
+### R32: 核心链路必须有可追溯验证
+**断言**: 当前基线使用实际构建、Android lint、版本与 APK 检查、必要的真机人工验证。原自动测试与覆盖率门槛随用户要求移除，不再执行空测试任务或声称测试通过。USB/FTP、文件落盘、缩略图、历史、凭据与升级恢复的行为变更，必须记录实际验证范围及未验证项。
+**验证依据**: docs/RELEASE_CHECKLIST.md；构建日志和设备证据应放在仓库外。
+**违规特征**: 以无测试的 Gradle test 成功代替业务验证；把历史真机结果当成本次结果；删除测试后仍写覆盖率已达标。
 
 ### R33: 验证命令必须贴近改动范围
-**断言**: 文档改动可跳过 Gradle 构建但需说明； Kotlin/资源改动至少运行相关 `./gradlew test` 或精确测试；发布/manifest/Room/Compose 改动需补充 lint、connectedAndroidTest 或说明设备缺失。执行 `connectedAndroidTest`、`connectedDebugAndroidTest` 或其它真机/仪器化测试后，必须重新将应用安装回目标设备，因为测试流程可能自动卸载软件；若设备在线，执行 `adb install -r -t .\app\build\outputs\apk\debug\app-debug.apk`，最终回复必须列出重新安装结果；若设备离线，必须说明未安装原因。  
-**示例**:
+**断言**: 文档改动检查链接、版本和 diff 即可；Kotlin/资源改动至少执行 scripts/build.ps1 -Mode Debug（assembleDebug + lintDebug）；基线使用 Baseline（另含 assembleRelease），发布使用 Release（lintRelease + assembleRelease + APK 门禁）。Room、权限、Compose 或核心传输变更需补充相关真机验证，缺设备或相机时明确范围。
+**命令**:
 ```powershell
-.\gradlew test --tests "com.pixgo.app.core.transfer.*"
-.\gradlew lint
-.\gradlew connectedAndroidTest
-adb install -r -t .\app\build\outputs\apk\debug\app-debug.apk
+powershell -NoProfile -File .\scripts\build.ps1 -Mode Debug
+powershell -NoProfile -File .\scripts\build.ps1 -Mode Baseline
+powershell -NoProfile -File .\scripts\build.ps1 -Mode Release
 ```
-**违规特征**: 修改核心传输后不跑任何测试；测试失败仍声称完成；需要真机却不说明未验证；跑完真机/仪器化测试后没有把应用重新安装回设备。
+若未来按用户要求恢复并执行仪器化测试，测试后必须重新安装应用：设备在线时执行 adb install -r -t .\app\build\outputs\apk\debug\app-debug.apk，最终回复列出结果；离线则说明原因。不得通过卸载应用解决签名冲突而丢失用户数据。
+**违规特征**: 构建失败仍声称通过；需要真机却不说明未验证；仪器化测试后没有重新安装应用。
 
 ### R34: 发布事实必须统一
 **断言**: 发布前必须同步 `app\build.gradle.kts`、`CHANGELOG.md`、Git tag、About 页面版本、APK 文件名；版本号以 `app\build.gradle.kts` 为唯一真相。  
@@ -470,26 +450,11 @@ git tag | Select-String "v$($VERSION.Matches.Groups[1].Value)"
 ```
 **违规特征**: CHANGELOG 漏版本；About 页面显示旧版本；tag 与 APK 文件名不一致。
 
-### R34.1: 对外 APK 必须是 minify 的 release 包（禁止 debug）
-**断言**: GitHub Release / 对外分发的安装包**只能**来自 `./gradlew assembleRelease` 的 `app/build/outputs/apk/release/` 产物；`release` buildType 必须 `isMinifyEnabled = true` 且 `isShrinkResources = true`；上传前重命名为 `pixgo-${versionName}.apk`。  
-**体积门禁**: minify 后基线约 7–12MB（V1.0.0/1.0.1 ≈ 7.9MB）。`> 20MB` 视为未压缩/误用 debug，**阻断发布**；`> 15MB` 警告。  
-**禁止**:
-- 上传 `assembleDebug` 产物、`app-debug.apk`、路径或文件名含 `debug` 的包
-- 用「安装能跑」代替「发布包正确」——debug 包可装但体积约 40MB+，不得上架
-- 放宽 `isMinifyEnabled` / 关闭 `shrinkResources` 却仍当正式版发布
-
-**示例**:
-```bash
-./gradlew assembleRelease
-# 仅使用 release 目录
-cp app/build/outputs/apk/release/app-release-unsigned.apk "pixgo-$(grep versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/').apk"
-# 门禁
-bash scripts/pre-release-check.sh
-# 或
-bash tests/scripts/r8-version-fact.sh
-```
-**违规特征**: Release 页 APK ≈40MB+；资产名为 `app-debug.apk`；从 `outputs/apk/debug/` 拷贝上传；跳过 `pre-release-check.sh` 第 8 项。  
-**历史**: V1.0.1 曾误传 debug 包（~44MB），已用 release（~7.9MB）替换；本规则防止复发。
+### R34.1: 对外 APK 必须是经过检查的 release 包
+**断言**: 使用 scripts/build.ps1 -Mode Release；只分发 app/build/outputs/apk/release/ 的签名产物 pixgo-1.0.1.apk。release 必须开启 isMinifyEnabled 和 isShrinkResources；禁止上传 debug 产物。
+**自动门禁**: 版本锁、release 目录、单一 APK、非 debuggable 标记、包名/版本、签名和体积检查；超过 20 MiB 阻断、超过 15 MiB 提示。无签名配置时只能生成 unsigned 构建，不能作为分发包。
+**校验文件**: 构建成功后由脚本生成 release 目录下的 checksums.txt。更改版本时，文件名从 Gradle 与经审核的 version-lock.json 读取，不能沿用旧名。
+**历史**: V1.0.1 曾误上传约 44 MB debug 包，之后用约 7.9 MB release 替换；本次整理不覆盖现有发行标签。
 
 ### R35: 重要决策必须归档 ADR
 **断言**: 安全、数据库、依赖、架构、发布流程等重要变更完成后，必须在 `W:\PixGo\docs\decisions\ADR-NNNN-title.md` 归档背景、决策、后果和备选方案。  
@@ -532,22 +497,14 @@ FTP 固定弱密码和明文保存会带来本地与局域网攻击风险。
 **完成标准**:
 - 小列表预取 < 3 秒
 - 缓存命中率 > 70%
-- `./gradlew test` 通过，真机完成一次 USB 浏览验证
+- `powershell -File scripts/build.ps1 -Mode Baseline` 通过，真机完成一次 USB 浏览验证
 ```
 **违规特征**: `- 提升稳定性`；`- 优化 UI`；没有指标和验证方式。
 
 ### R37: 任务完成必须满足 PixGo Definition of Done
-**断言**: 一个任务只有在功能实现、测试通过、必要文档更新、性能/安全影响说明、无已知阻塞问题后才可标记完成；真机验证无法执行时必须明确写出未执行原因。  
-**示例**:
-```text
-完成标准:
-- 功能: FTP 凭据重启后仍可读取
-- 测试: FtpCredentialManagerTest 通过
-- 文档: ADR-0002 已归档
-- 安全: 日志无明文密码
-- 真机: 未执行，当前未连接 Android 设备
-```
-**违规特征**: 只编译通过就声称发布可用；安全变更没有安全测试；未更新 CHANGELOG 却完成发布任务。
+**断言**: 实现、相关构建和 lint、必要文档、性能/安全影响说明与已知阻塞处理完成后，才能标记任务完成。按 R32 记录人工验证，不能虚构已删除套件的测试结果。缺少设备、相机、真实 FTP 发送端或迁移数据时，明确未验证边界。
+**基线规则**: 当前保持 versionName 1.0.1、versionCode 2、Room 10；修改版本、依赖目录或 schema 前先更新方案并同步 version-lock.json。整理工作区位于 codex/prepare-feature-baseline，尚无新 commit/tag；既有 v1.0.0/v1.0.1 标签保持不动，工作区状态见 docs/BASELINE.md。
+**违规特征**: 只编译成功就认定 USB/FTP 真机链路通过；遗漏变更文档；未经验证修改版本锁来掩盖不一致。
 
 ---
 
@@ -624,11 +581,10 @@ rg -n "TODO|FIXME|versionName|@Database|MutableStateFlow" app docs
 
 ### 常用验证命令
 ```powershell
-.\gradlew test
-.\gradlew lint
-.\gradlew assembleDebug
-.\gradlew connectedAndroidTest
-adb install -r -t .\app\build\outputs\apk\debug\app-debug.apk
+powershell -NoProfile -File .\scripts\build.ps1 -Mode Lock
+powershell -NoProfile -File .\scripts\build.ps1 -Mode Debug
+powershell -NoProfile -File .\scripts\build.ps1 -Mode Baseline
+powershell -NoProfile -File .\scripts\build.ps1 -Mode Release
 ```
 
 ### 发布检查命令
@@ -643,6 +599,6 @@ git tag
 ## 12-维护信息
 
 **维护者**: PixGo Team  
-**最后审核**: 2026-08-08  
-**下次审核**: 2026-09-17  
+**最后审核**: 2026-12-02
+**下次审核**: 下次功能立项或版本变更时
 **规则变更要求**: 修改本文件属于项目治理规则变更；必须在最终回复中说明新增、删除或收紧的规则，并建议同步 README/CLAUDE.md 中重复治理内容。

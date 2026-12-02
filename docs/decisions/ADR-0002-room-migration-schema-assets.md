@@ -1,5 +1,8 @@
 # ADR-0002: Package Room Migration Schemas for Instrumented Tests
 
+> Historical note (2026-12-02): the migration test source was removed under the user-directed test cleanup. Migration assets and schema history remain; future schema changes require the upgrade verification described in AGENTS.md R28.
+
+
 ## Status
 Implemented (2026-06-22)
 

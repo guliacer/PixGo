@@ -8,12 +8,13 @@
 
 ## [Unreleased]
 
-### 🔧 工程
+### 工程整理（2026-12-02）
 
-- **发布前禁止 debug 包上架**（AGENTS R34.1）：
-  - `scripts/pre-release-check.sh` 新增第 8 项：仅认 `outputs/apk/release/`、路径/文件名不得含 `debug`、`release` 必须 `minify`+`shrinkResources`、体积 **>20MB 阻断**（debug 典型 ~40MB+）
-  - `tests/scripts/r8-version-fact.sh` 改为读取动态 `versionName`，同步包装门禁；`docs/RELEASE_REGRESSION.md` R8.5
-  - 历史：V1.0.1 曾误传 ~44MB debug，已用 ~7.9MB release 替换
+- 按用户要求移除测试源码、E2E 脚本、测试依赖、过时计划和调试残留，保留 Room schema、生产界面标识与产品资产。
+- 增加 Windows 构建入口 scripts/build.ps1，自动选择有效 JDK，统一构建、lint 与 release 包版本/签名/体积检查。
+- 增加 version-lock.json，锁定应用 1.0.1 / code 2、Room 10 与现有工具链；文本摘要兼容 Windows 换行。
+- 同步开发规则、三语 README 安装包名称和发布清单；采用构建/lint 与实际设备验证，恢复自动测试需单独需求。
+- 建立 `codex/prepare-feature-baseline` 本地整理工作区，锁定 1.0.1/code 2；保持应用版本和既有发行标签，不代表创建 Git tag 或发布新版。
 
 ---
 
