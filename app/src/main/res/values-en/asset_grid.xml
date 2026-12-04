@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="asset_grid_columns">Photos per row: %1$d</string>
+    <string name="asset_grid_choose_columns">Grid view, columns: %1$d. Choose columns</string>
+    <string name="asset_grid_columns_short">Cols: %1$d</string>
+    <string name="asset_grid_columns_control">Photo grid columns</string>
+</resources>

@@ -8,6 +8,16 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute
 
+@Serializable data object PhotographyRoute
+
+@Serializable data class AiRetouchRoute(val sourceAssetId: String = "")
+
+@Serializable data object AiSettingsRoute
+
+@Serializable data object WorksRoute
+
+@Serializable data object AssetLibraryRoute
+
 @Serializable data class FileBrowserRoute(
     val cameraId: String,
     val connectionType: String = ""

@@ -2,6 +2,10 @@
 
 package com.pixgo.app.ui.screens
 
+import com.pixgo.app.ui.components.StudioSection
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.LinearProgressIndicator
+
 import com.pixgo.app.ui.components.PixGoScaffold
 import com.pixgo.app.ui.components.PixGoTopAppBar
 
@@ -121,35 +125,20 @@ fun TransferScreen(
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = adaptiveLayout.pagePadding),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(modifier = Modifier.height(transferTopSpacing))
-
-            if (storageInfo != null && storageInfo.warningLevel != StorageWarningLevel.OK) {
-                StorageWarningBanner(storageInfo)
-                Spacer(modifier = Modifier.height(PixGoSpacing.medium))
-            }
-
-            if (hasTransferContent) {
-                WaterDropProgressIndicator(
-                    progress = uiState.progress / 100f,
-                    completedFiles = uiState.completedFiles,
-                    totalFiles = uiState.totalFiles,
-                    isPaused = uiState.status is TransferStatus.Paused,
-                    modifier = Modifier.size(transferProgressSize)
-                )
-
-                Spacer(
-                    modifier = Modifier.height(
-                        if (adaptiveLayout.isShortScreen) PixGoSpacing.medium else PixGoSpacing.extraLarge
-                    )
-                )
-
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = adaptiveLayout.pagePadding), horizontalAlignment = Alignment.CenterHorizontally) {
+            LazyColumn(Modifier.weight(1f).pixgoContentWidth(PixGoLayout.cardMaxWidth), contentPadding = PaddingValues(top = 12.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (storageInfo != null && storageInfo.warningLevel != StorageWarningLevel.OK) item(key = "storage_warning") { StorageWarningBanner(storageInfo) }
+                if (hasTransferContent) {
+                    item(key = "progress") {
+                        StudioSection(localizedText("传输进度", "Transfer progress", "転送の進捗")) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                                Text(uiState.progress.toInt().toString() + "%", style = MaterialTheme.typography.displaySmall)
+                                Text("${uiState.completedFiles} / ${uiState.totalFiles}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            LinearProgressIndicator(progress = { (uiState.progress / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp))
+                        }
+                    }
+                    item(key = "details") {
                 Card(
                     modifier = Modifier.pixgoContentWidth(PixGoLayout.cardMaxWidth),
                     shape = MaterialTheme.shapes.medium
@@ -229,64 +218,19 @@ fun TransferScreen(
                     }
                 }
 
-                if (uiState.status is TransferStatus.Completed) {
-                    Spacer(modifier = Modifier.height(PixGoSpacing.medium))
-                    TransferSummaryCard(uiState)
-                }
-            } else {
-                EmptyTransferState(modifier = Modifier.fillMaxWidth())
-            }
-
-            if (queueState.isNotEmpty() || activeTask != null) {
-                Spacer(modifier = Modifier.height(PixGoSpacing.extraLarge))
-                Text(
-                    text = localizedText("队列", "Queue", "キュー"),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.pixgoContentWidth(PixGoLayout.cardMaxWidth)
-                )
-                Spacer(modifier = Modifier.height(PixGoSpacing.medium))
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(PixGoSpacing.small)
-                ) {
-                    activeTask?.let { task ->
-                        item {
-                            QueueItem(
-                                task = task,
-                                isActive = true,
-                                onMoveUp = {},
-                                onMoveDown = {},
-                                onRemove = {}
-                            )
-                        }
                     }
-
-                    items(queueState, key = { it.id }) { task ->
-                        QueueItem(
-                            task = task,
-                            isActive = false,
-                            onMoveUp = { viewModel.moveTaskUp(task.id) },
-                            onMoveDown = { viewModel.moveTaskDown(task.id) },
-                            onRemove = { viewModel.removeTask(task.id) }
-                        )
-                    }
+                    if (uiState.status is TransferStatus.Completed) item(key = "completed") { TransferSummaryCard(uiState) }
+                } else item(key = "empty") { EmptyTransferState(Modifier.fillMaxWidth()) }
+                if (queueState.isNotEmpty() || activeTask != null) {
+                    item(key = "queue_title") { Text(localizedText("队列", "Queue", "キュー"), style = MaterialTheme.typography.titleMedium) }
+                    activeTask?.let { task -> item(key = "active_task") { QueueItem(task, isActive = true, onMoveUp = {}, onMoveDown = {}, onRemove = {}) } }
+                    items(queueState, key = { it.id }) { task -> QueueItem(task, isActive = false,
+                        onMoveUp = { viewModel.moveTaskUp(task.id) }, onMoveDown = { viewModel.moveTaskDown(task.id) }, onRemove = { viewModel.removeTask(task.id) }) }
                 }
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
             }
-
-            TransferBottomActions(
-                status = uiState.status,
-                onPause = viewModel::pauseTransfer,
-                onResume = viewModel::resumeTransfer,
-                onRetry = viewModel::retryTransfer,
-                onBackClick = onBackClick,
-                modifier = Modifier
-                    .pixgoContentWidth(PixGoLayout.cardMaxWidth)
-                    .padding(bottom = 16.dp)
-            )
+            TransferBottomActions(status = uiState.status, onPause = viewModel::pauseTransfer, onResume = viewModel::resumeTransfer,
+                onRetry = viewModel::retryTransfer, onBackClick = onBackClick,
+                modifier = Modifier.pixgoContentWidth(PixGoLayout.cardMaxWidth).padding(vertical = 12.dp))
         }
     }
 }

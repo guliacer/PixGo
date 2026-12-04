@@ -37,6 +37,11 @@ fun Icon(
     } else {
         tint
     }
+    val studioVector = studioIconFor(imageVector.name)
+    if (studioVector != null) {
+        androidx.compose.material3.Icon(studioVector, contentDescription, modifier, tint = resolvedTint)
+        return
+    }
     val pngIcon = pixGoPngResource(imageVector)
     if (pngIcon == null) {
         androidx.compose.material3.Icon(

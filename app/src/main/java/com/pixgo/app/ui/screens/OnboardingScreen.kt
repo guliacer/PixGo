@@ -281,7 +281,7 @@ fun OnboardingScreen(
                                     }
                                 ),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                            verticalArrangement = Arrangement.spacedBy(24.dp)
                         ) {
                             OnboardingPageContent(
                                 page = pages[pageIndex],
@@ -321,7 +321,7 @@ fun OnboardingScreen(
                 Text(
                     text = localizedText("跳过", "Skip", "スキップ"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

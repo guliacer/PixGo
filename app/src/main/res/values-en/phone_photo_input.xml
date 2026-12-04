@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_phone_photos">Choose from phone</string>
+    <string name="ai_existing_photos">Asset library</string>
+    <string name="ai_library_source">Choose original from asset library</string>
+    <string name="ai_library_reference">Choose reference from asset library</string>
+    <string name="ai_search_photos">Search photo names</string>
+    <string name="ai_library_empty_photos">No photos here yet. Add a photo from your phone.</string>
+    <string name="ai_importing_photos">Reading photos…</string>
+    <string name="ai_photo_import_failed">Could not read the photo. Choose it again from your photos.</string>
+    <string name="ai_photo_import_size">This photo exceeds 20 MiB. Choose a smaller photo.</string>
+    <string name="ai_photo_import_format">This photo could not be decoded. Choose another photo.</string>
+    <string name="ai_photo_already_selected">This photo is already selected as an original or reference. Choose another photo.</string>
+</resources>

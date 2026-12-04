@@ -62,6 +62,7 @@ class PhotoPreviewLoader @Inject constructor(
         const val REGION_DECODE_THRESHOLD = 4000
     }
 
+    private val thumbnailIoDispatcher = Dispatchers.IO.limitedParallelism(4)
     private val entrySizes = ConcurrentHashMap<String, Int>()
 
     private val memoryCache: LruCache<String, Bitmap> = run {
@@ -126,8 +127,9 @@ class PhotoPreviewLoader @Inject constructor(
         filePath: String,
         minEdgePx: Int = DEFAULT_THUMBNAIL_EDGE,
         sourceConnectionType: String = "",
-        sourceCameraAddress: String = ""
-    ): Bitmap? {
+        sourceCameraAddress: String = "",
+        sourceVersionKey: String = ""
+    ): Bitmap? = withContext(thumbnailIoDispatcher) {
         val resolvedPath = decodeNonHttpPath(filePath)
         val resolvedMinEdgePx = minEdgePx.coerceAtLeast(DEFAULT_THUMBNAIL_EDGE)
         val currentSourceContext = transferSourceResolver.currentSourceContext()
@@ -141,17 +143,18 @@ class PhotoPreviewLoader @Inject constructor(
         val fileType = FileManager.determineFileType(fileName)
         val rawPreviewFirst = fileType == FileType.RAW && settingsRepository.rawPreviewFirst.first()
 
-        return withContext(Dispatchers.Default) {
+        withContext(Dispatchers.Default) {
             try {
-                val memCacheKey = memoryCacheKey(resolvedPath, resolvedMinEdgePx, resolvedSourceConnectionType, resolvedSourceCameraAddress)
+                val memCacheKey = memoryCacheKey(resolvedPath, resolvedMinEdgePx, resolvedSourceConnectionType, resolvedSourceCameraAddress, sourceVersionKey)
                 memoryCache.get(memCacheKey)?.takeIf { !it.isRecycled }?.let { return@withContext it }
 
-                val cachedBitmap = withContext(Dispatchers.IO) {
+                val cachedBitmap = withContext(thumbnailIoDispatcher) {
                     loadCachedThumbnail(
                         filePath = resolvedPath,
                         minEdgePx = resolvedMinEdgePx,
                         sourceConnectionType = resolvedSourceConnectionType,
-                        sourceCameraAddress = resolvedSourceCameraAddress
+                        sourceCameraAddress = resolvedSourceCameraAddress,
+                        sourceVersionKey = sourceVersionKey
                     )
                 }
                 cachedBitmap?.let { cachedBm ->
@@ -159,26 +162,27 @@ class PhotoPreviewLoader @Inject constructor(
                     return@withContext cachedBm
                 }
 
-                val contentThumbnail = withContext(Dispatchers.IO) {
+                val contentThumbnail = withContext(thumbnailIoDispatcher) {
                     loadContentUriThumbnail(
                         filePath = resolvedPath,
                         minEdgePx = resolvedMinEdgePx
                     )
                 }
                 contentThumbnail?.let { bitmap ->
-                    withContext(Dispatchers.IO) {
+                    withContext(thumbnailIoDispatcher) {
                         cacheThumbnail(
                             filePath = resolvedPath,
                             bitmap = bitmap,
                             sourceConnectionType = resolvedSourceConnectionType,
-                            sourceCameraAddress = resolvedSourceCameraAddress
+                            sourceCameraAddress = resolvedSourceCameraAddress,
+                            sourceVersionKey = sourceVersionKey
                         )
                     }
                     putToMemoryCache(memCacheKey, bitmap)
                     return@withContext bitmap
                 }
 
-                val platformThumbnail = withContext(Dispatchers.IO) {
+                val platformThumbnail = withContext(thumbnailIoDispatcher) {
                     loadPlatformThumbnail(
                         file = File(resolvedPath),
                         fileType = fileType,
@@ -186,12 +190,13 @@ class PhotoPreviewLoader @Inject constructor(
                     )
                 }
                 platformThumbnail?.let { bitmap ->
-                    withContext(Dispatchers.IO) {
+                    withContext(thumbnailIoDispatcher) {
                         cacheThumbnail(
                             filePath = resolvedPath,
                             bitmap = bitmap,
                             sourceConnectionType = resolvedSourceConnectionType,
-                            sourceCameraAddress = resolvedSourceCameraAddress
+                            sourceCameraAddress = resolvedSourceCameraAddress,
+                            sourceVersionKey = sourceVersionKey
                         )
                     }
                     putToMemoryCache(memCacheKey, bitmap)
@@ -199,7 +204,7 @@ class PhotoPreviewLoader @Inject constructor(
                 }
 
                 if (isUsbLikeThumbnailSource(resolvedPath, resolvedSourceConnectionType)) {
-                    val quickUsbThumbnail = withContext(Dispatchers.IO) {
+                    val quickUsbThumbnail = withContext(thumbnailIoDispatcher) {
                         loadUsbThumbnailWithFallback(
                             filePath = resolvedPath,
                             minEdgePx = resolvedMinEdgePx,
@@ -210,12 +215,13 @@ class PhotoPreviewLoader @Inject constructor(
                         )
                     }
                     quickUsbThumbnail?.let { bitmap ->
-                        withContext(Dispatchers.IO) {
+                        withContext(thumbnailIoDispatcher) {
                             cacheThumbnail(
                                 filePath = resolvedPath,
                                 bitmap = bitmap,
                                 sourceConnectionType = resolvedSourceConnectionType,
-                                sourceCameraAddress = resolvedSourceCameraAddress
+                                sourceCameraAddress = resolvedSourceCameraAddress,
+                                sourceVersionKey = sourceVersionKey
                             )
                         }
                         putToMemoryCache(memCacheKey, bitmap)
@@ -263,19 +269,22 @@ class PhotoPreviewLoader @Inject constructor(
                 }
                 bitmap?.let { generatedBitmap ->
                     val scaledBitmap = scaleThumbnail(generatedBitmap, resolvedMinEdgePx)
-                    withContext(Dispatchers.IO) {
+                    withContext(thumbnailIoDispatcher) {
                         cacheThumbnail(
                             filePath = resolvedPath,
                             bitmap = scaledBitmap,
                             sourceConnectionType = resolvedSourceConnectionType,
-                            sourceCameraAddress = resolvedSourceCameraAddress
+                            sourceCameraAddress = resolvedSourceCameraAddress,
+                            sourceVersionKey = sourceVersionKey
                         )
                     }
                     putToMemoryCache(memCacheKey, scaledBitmap)
                     scaledBitmap
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                appLogger.error("PhotoPreviewLoader", "Thumbnail load failed: ${e.message}")
+                appLogger.error("PhotoPreviewLoader", "Thumbnail load failed: ${e.javaClass.simpleName}")
                 null
             }
         }
@@ -1551,6 +1560,8 @@ class PhotoPreviewLoader @Inject constructor(
     }
 
     private fun decodeNonHttpPath(filePath: String): String {
+        // Literal file names may contain '+' or '%'; URLDecoder must not rewrite them.
+        if (filePath.startsWith("/") && File(filePath).exists()) return filePath
         return if (
             filePath.startsWith("http://", ignoreCase = true) ||
             filePath.startsWith("https://", ignoreCase = true) ||
@@ -1625,6 +1636,9 @@ class PhotoPreviewLoader @Inject constructor(
 
     private fun isUsbLikeThumbnailSource(filePath: String, sourceConnectionType: String): Boolean {
         if (filePath.startsWith("content://", ignoreCase = true)) return false
+        // Imported files are local regardless of the currently connected camera.
+        if (filePath.startsWith("/") || filePath.startsWith("file://") ||
+            filePath.startsWith("http://", true) || filePath.startsWith("https://", true)) return false
         return sourceConnectionType.equals("USB", ignoreCase = true) ||
             filePath.startsWith("mtp/", ignoreCase = true) ||
             filePath.startsWith("ptp/", ignoreCase = true) ||

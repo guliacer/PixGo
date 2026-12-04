@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_model_type_text">テキストモデル</string>
+    <string name="ai_model_type_image">画像モデル</string>
+    <string name="ai_manual_model">モデル ID</string>
+    <string name="ai_add_models">モデルを追加</string>
+    <string name="ai_config_select_before_save">モデルを取得して選択するか、手動で追加してからまとめて保存します。</string>
+    <string name="ai_remove_model">モデルを削除</string>
+    <string name="ai_model_default">既定のモデル</string>
+    <string name="ai_model_set_default">既定に設定</string>
+    <string name="ai_config_fetching">モデルを取得中…</string>
+    <string name="ai_config_save_all">API とモデルを保存</string>
+    <string name="ai_select_models">モデルを選択</string>
+    <string name="ai_config_checked">%1$d 個選択中</string>
+    <string name="ai_config_check_all">すべて選択</string>
+    <string name="ai_config_uncheck_all">選択を解除</string>
+    <string name="ai_add_to_configuration">設定に追加</string>
+    <string name="ai_delete_service_title">この API を削除しますか？</string>
+    <string name="ai_discard_title">未保存の変更を破棄しますか？</string>
+    <string name="ai_discard_message">API とモデルの変更はまだ保存されていません。</string>
+    <string name="ai_discard">変更を破棄</string>
+    <string name="ai_keep_editing">編集を続ける</string>
+    <string name="ai_error_models_empty">この API からモデルが返されませんでした。モデル ID を手動で追加できます。</string>
+    <string name="ai_connection_list">AI 接続</string>
+    <string name="ai_connection_current">現在の接続</string>
+    <string name="ai_connection_new">新しい接続</string>
+    <string name="ai_connection_rename">接続名を編集</string>
+    <string name="ai_connection_actions">接続の操作</string>
+    <string name="ai_connection_enabled">有効</string>
+    <string name="ai_connection_disabled">無効</string>
+    <string name="ai_connection_query">モデルを取得</string>
+    <string name="ai_connection_model">モデル</string>
+    <string name="ai_connection_default">既定</string>
+    <string name="ai_connection_type_text">テキスト</string>
+    <string name="ai_connection_type_image">画像</string>
+    <string name="ai_connection_key_saved">キー保存済み</string>
+    <string name="ai_connection_copy_url">API URL をコピー</string>
+    <string name="ai_connection_manual_hint">モデル ID を手動入力</string>
+    <string name="ai_connection_done">完了</string>
+    <string name="ai_connection_saving">保存中…</string>
+    <string name="ai_connection_failed">リクエストに失敗しました。URL とキーを確認するか、後でもう一度お試しください。</string>
+    <string name="ai_connection_cancel">キャンセル</string>
+</resources>

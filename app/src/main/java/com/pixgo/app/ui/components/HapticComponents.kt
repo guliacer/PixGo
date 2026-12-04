@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import com.pixgo.app.ui.theme.PillShape
 
 @Composable
 private fun Modifier.pixgoPressDepth(
@@ -77,7 +76,7 @@ fun HapticButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = PillShape,
+    shape: Shape = MaterialTheme.shapes.medium,
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     elevation: ButtonElevation? = ButtonDefaults.buttonElevation(
         defaultElevation = 0.dp,
@@ -97,7 +96,6 @@ fun HapticButton(
             onClick()
         },
         modifier = modifier
-            .pixgoLiftedSurface(interactionSource, enabled, shape, defaultElevation = 5f, pressedElevation = 1f)
             .defaultMinSize(minHeight = 44.dp)
             .pixgoPressDepth(interactionSource, enabled, disabledAlpha = disabledAlpha),
         enabled = enabled,
@@ -115,13 +113,13 @@ fun HapticOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = PillShape,
+    shape: Shape = MaterialTheme.shapes.medium,
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(),
     border: BorderStroke? = BorderStroke(
         width = 1.dp,
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
     ),
-    lifted: Boolean = true,
+    lifted: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
     content: @Composable RowScope.() -> Unit
 ) {
@@ -157,7 +155,7 @@ fun HapticTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = PillShape,
+    shape: Shape = MaterialTheme.shapes.medium,
     colors: ButtonColors = ButtonDefaults.textButtonColors(),
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
@@ -186,7 +184,7 @@ fun HapticFilledTonalButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = PillShape,
+    shape: Shape = MaterialTheme.shapes.medium,
     colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
     border: BorderStroke? = null,
     elevation: ButtonElevation? = ButtonDefaults.filledTonalButtonElevation(
@@ -206,7 +204,6 @@ fun HapticFilledTonalButton(
             onClick()
         },
         modifier = modifier
-            .pixgoLiftedSurface(interactionSource, enabled, shape, defaultElevation = 3f, pressedElevation = 0f)
             .defaultMinSize(minHeight = 44.dp)
             .pixgoPressDepth(interactionSource, enabled),
         enabled = enabled,

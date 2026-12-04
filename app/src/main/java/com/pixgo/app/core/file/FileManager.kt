@@ -227,7 +227,7 @@ class FileManager(
         fun determineFileType(fileName: String): FileType {
             return when (fileName.substringAfterLast('.', "").lowercase()) {
 
-                "jpg", "jpeg", "png", "gif", "bmp", "webp", "tif", "tiff" -> FileType.JPEG
+                "jpg", "jpeg", "png", "gif", "bmp", "webp", "tif", "tiff", "heic", "heif" -> FileType.JPEG
 
 
 

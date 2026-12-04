@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 object PixGoLayout {
-    val screenPadding = 16.dp
+    val screenPadding = 20.dp
     val compactScreenPadding = 12.dp
     val cardMaxWidth = 620.dp
     val pageMaxWidth = 720.dp
@@ -132,7 +132,7 @@ private val SmallScreenTheme = PixGoResolutionTheme(
 
 private val PhoneTheme = PixGoResolutionTheme(
     id = PixGoResolutionThemeId.PHONE,
-    pagePadding = 16.dp,
+    pagePadding = 20.dp,
     cardMaxWidth = PixGoLayout.cardMaxWidth,
     galleryMaxWidth = PixGoLayout.galleryMaxWidth,
     sectionHorizontalPadding = 12.dp,
@@ -207,7 +207,7 @@ internal fun resolvePixGoResolutionTheme(
 
     val resolvedPagePadding = when {
         screenWidthDp < 360 -> 10.dp
-        screenWidthDp < 380 -> PixGoLayout.compactScreenPadding
+        screenWidthDp < 380 -> 16.dp
         screenWidthDp < 600 -> PixGoLayout.screenPadding
         screenWidthDp < 840 -> 24.dp
         else -> 32.dp

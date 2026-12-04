@@ -3881,19 +3881,7 @@ class UsbMtpClient(
         return listUsbDevices().firstOrNull(::isCameraDevice)
     }
 
-    fun isCameraDevice(device: UsbDevice): Boolean {
-        val diagnostics = UsbConnectionInspector.inspect(
-            device = device,
-            permissionGranted = hasUsbPermission(device)
-        )
-        val sonyBulkTransport = device.vendorId == SONY_VENDOR_ID &&
-            diagnostics.bulkInEndpointCount > 0 &&
-            diagnostics.bulkOutEndpointCount > 0
-        val djiBulkTransport = device.vendorId == DJI_VENDOR_ID &&
-            diagnostics.bulkInEndpointCount > 0 &&
-            diagnostics.bulkOutEndpointCount > 0
-        return diagnostics.supportsUsbFileTransferTransport() || sonyBulkTransport || djiBulkTransport
-    }
+    fun isCameraDevice(device: UsbDevice): Boolean = UsbConnectionInspector.isCameraDevice(device)
 
     private fun mtpProgressBatchSize(lastPublishedCount: Int): Int {
         return when {

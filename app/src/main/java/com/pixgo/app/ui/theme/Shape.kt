@@ -23,9 +23,9 @@ fun pixgoShapes(style: String): Shapes {
         else -> Shapes(
             extraSmall = RoundedCornerShape(10.dp),
             small = RoundedCornerShape(14.dp),
-            medium = RoundedCornerShape(18.dp),
-            large = RoundedCornerShape(26.dp),
-            extraLarge = RoundedCornerShape(36.dp)
+            medium = RoundedCornerShape(16.dp),
+            large = RoundedCornerShape(20.dp),
+            extraLarge = RoundedCornerShape(28.dp)
         )
     }
 }

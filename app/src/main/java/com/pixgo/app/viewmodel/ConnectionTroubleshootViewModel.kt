@@ -247,7 +247,7 @@ class ConnectionTroubleshootViewModel @Inject constructor(
                     (failure.cameraName.isNotBlank() && camera.name.contains(failure.cameraName, ignoreCase = true))
                 )
         }
-        val usbPermissionGranted = permissionManager.checkUsbPermission().isGranted()
+        val usbPermissionGranted = permissionManager.checkUsbPermission(failure.cameraAddress).isGranted()
 
         val updatedSteps = result.steps.mapIndexed { index, step ->
             when (failure.connectionType) {

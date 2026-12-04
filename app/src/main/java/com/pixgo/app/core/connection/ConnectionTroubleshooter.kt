@@ -24,7 +24,7 @@ class ConnectionTroubleshooter @Inject constructor(
 
         val detectedIssues = buildDetectedIssues(failure, language)
         val usbTransportDetails = formatUsbTransportDetails(failure.usbConnectionDiagnostics, language)
-        val usbPermissionGranted = permissionManager.checkUsbPermission().isGranted()
+        val usbPermissionGranted = permissionManager.checkUsbPermission(failure.cameraAddress).isGranted()
         val recommendedMode = recommendedModeForSony(failure.connectionType, language)
 
         val steps = when (failure.connectionType) {

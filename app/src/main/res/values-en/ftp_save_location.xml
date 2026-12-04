@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ftp_save_location_change">Change save location</string>
+    <string name="ftp_save_location_updated">Save location updated</string>
+    <string name="ftp_save_location_failed">Could not change the save location. Choose a writable folder and try again.</string>
+</resources>

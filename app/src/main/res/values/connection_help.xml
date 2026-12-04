@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connection_help_title">连接排查</string>
+    <string name="connection_help_recheck">重新检测</string>
+    <string name="connection_help_retry">重试连接</string>
+    <string name="connection_help_connecting">正在连接相机…</string>
+    <string name="connection_help_checking">正在检查连接…</string>
+    <string name="connection_help_ready">可以重新连接了</string>
+    <string name="connection_help_ready_hint">已完成连接检查，点击下方按钮重试。</string>
+    <string name="connection_help_no_camera">未检测到相机</string>
+    <string name="connection_help_no_camera_hint">请接好相机与手机，再重试连接。</string>
+    <string name="connection_help_failed">连接尚未完成</string>
+    <string name="connection_help_failed_hint">请检查下方项目后再试一次。</string>
+    <string name="connection_help_next">连接前检查</string>
+    <string name="connection_help_cable">保持相机开机，使用支持数据传输的数据线或 OTG 转接头。</string>
+    <string name="connection_help_mode">将相机 USB 模式设为 %1$s 或文件传输。</string>
+    <string name="connection_help_details">诊断详情</string>
+    <string name="connection_help_hide_details">收起详情</string>
+    <string name="connection_help_type">连接方式</string>
+    <string name="connection_help_brand">相机品牌</string>
+    <string name="connection_help_camera">相机</string>
+    <string name="connection_help_mode_label">建议模式</string>
+    <string name="connection_help_address">设备地址</string>
+    <string name="connection_help_vendor">厂商 ID</string>
+    <string name="connection_help_system">系统信息</string>
+    <string name="connection_help_logs">查看日志</string>
+    <string name="connection_help_autofix">尝试修复</string>
+</resources>

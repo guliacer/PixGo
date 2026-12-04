@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="asset_viewer_title">写真プレビュー</string>
+    <string name="asset_viewer_count">%1$d / %2$d · ダブルタップで拡大</string>
+    <string name="asset_viewer_close">素材に戻る</string>
+    <string name="asset_viewer_details">写真の詳細</string>
+    <string name="asset_viewer_close_details">詳細を閉じる</string>
+    <string name="asset_viewer_favorite">お気に入り</string>
+    <string name="asset_viewer_favorited">登録済み</string>
+    <string name="asset_viewer_project">整理</string>
+    <string name="asset_viewer_unassigned">未整理</string>
+    <string name="asset_viewer_choose_project">プロジェクトを選択</string>
+    <string name="asset_viewer_open">原ファイルを開く</string>
+    <string name="asset_viewer_zoom">拡大率 %1$d%%</string>
+    <string name="asset_viewer_captured">撮影日時</string>
+    <string name="asset_viewer_source">取り込み元</string>
+    <string name="asset_viewer_location">保存場所</string>
+    <string name="asset_viewer_count_zoom">%1$d / %2$d · %3$d%%</string>
+    <string name="asset_viewer_filename">ファイル名</string>
+    <string name="asset_viewer_copy_name">ファイル名をコピー</string>
+    <string name="asset_viewer_copied">ファイル名をコピーしました</string>
+    <string name="asset_viewer_open_location">保存フォルダーを開く</string>
+    <string name="asset_viewer_local">ローカル取り込み</string>
+    <string name="asset_viewer_location_failed">ファイル管理アプリでこの場所を開けませんでした</string>
+</resources>

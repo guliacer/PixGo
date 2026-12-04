@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_audit_title">権限の状態</string>
+    <string name="permission_audit_ready">必要な権限は許可済みです。再度の許可は不要です。</string>
+    <string name="permission_audit_needed">未許可の機能だけ、必要な権限を確認します。</string>
+    <string name="permission_audit_usb_description">接続したカメラの権限を確認します。許可済みならそのまま接続します。</string>
+    <string name="permission_audit_done">完了</string>
+    <string name="permission_audit_grant_missing">未許可の権限を許可</string>
+    <string name="permission_audit_granted">許可済み</string>
+    <string name="permission_audit_partial">一部許可</string>
+    <string name="permission_audit_usb_waiting">未接続</string>
+    <string name="permission_audit_usb_grant_when_connected">接続時に確認</string>
+</resources>

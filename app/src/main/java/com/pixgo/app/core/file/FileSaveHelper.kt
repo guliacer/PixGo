@@ -18,6 +18,7 @@ import java.io.FileOutputStream
 import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -124,6 +125,43 @@ class FileSaveHelper @Inject constructor(
             return@withContext publishedFile
         }
         null
+    }
+
+    /** 完成的原文件落盘失败时迁入持久恢复目录，不能留给临时目录清理。 */
+    suspend fun preserveImportedFile(sourceFile: File): File? = withContext(Dispatchers.IO) {
+        if (!sourceFile.isFile || sourceFile.length() <= 0L) return@withContext null
+        if (!isTemporaryImportFile(sourceFile)) return@withContext sourceFile
+        val directory = File(context.filesDir, "import-recovery/${UUID.randomUUID()}")
+        if (!directory.mkdirs()) return@withContext null
+        val target = File(directory, sanitizeFileName(sourceFile.name))
+        try {
+            val sourceSize = sourceFile.length()
+            if (sourceFile.renameTo(target)) return@withContext target
+            FileInputStream(sourceFile).use { input ->
+                FileOutputStream(target).use { output ->
+                    input.copyTo(output, 256 * 1024)
+                    output.flush()
+                    output.fd.sync()
+                }
+            }
+            if (target.length() != sourceSize) {
+                target.delete()
+                return@withContext null
+            }
+            sourceFile.delete()
+            target
+        } catch (_: Exception) {
+            target.delete()
+            null
+        }
+    }
+
+    fun isTemporaryImportFile(file: File): Boolean {
+        val root = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir
+        val path = file.absoluteFile.normalize().path
+        return listOf(TRANSFER_STAGING_DIRECTORY, FTP_INBOX_DIRECTORY).any { name ->
+            path.startsWith(File(root, name).absoluteFile.normalize().path + File.separator)
+        }
     }
 
     suspend fun buildTransferStagingFile(fileName: String): File = withContext(Dispatchers.IO) {
@@ -393,11 +431,12 @@ class FileSaveHelper @Inject constructor(
         }
         val renamed = sourceFile.renameTo(targetFile)
         if (!renamed) return null
-        val published = publishExistingPublicFile(targetFile, mimeType)
+        val published = runCatching { publishExistingPublicFile(targetFile, mimeType) }.getOrNull()
         if (published == null) {
             val movedBack = targetFile.renameTo(sourceFile)
             if (!movedBack) {
-                runCatching { targetFile.delete() }
+                // 回滚失败时返回仍存在的实际文件，不能删除已下载的唯一副本。
+                return targetFile.takeIf { it.isFile && it.length() > 0L }
             }
             return null
         }
@@ -800,7 +839,11 @@ class FileSaveHelper @Inject constructor(
             return sanitized.ifBlank { "PixGo_${System.currentTimeMillis()}.bin" }
         }
 
-        fun cleanupStagingDirectory(context: Context, maxAgeMs: Long = 24 * 60 * 60 * 1000L) {
+        fun cleanupStagingDirectory(
+            context: Context,
+            maxAgeMs: Long = 24 * 60 * 60 * 1000L,
+            retainedPaths: Set<String> = emptySet()
+        ) {
             val stagingDir = File(
                 context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir,
                 TRANSFER_STAGING_DIRECTORY
@@ -808,7 +851,7 @@ class FileSaveHelper @Inject constructor(
             if (!stagingDir.exists()) return
             val cutoff = System.currentTimeMillis() - maxAgeMs
             stagingDir.listFiles()?.forEach { file ->
-                if (file.isFile && file.lastModified() < cutoff) {
+                if (file.isFile && file.lastModified() < cutoff && file.absolutePath !in retainedPaths) {
                     runCatching { file.delete() }
                 }
             }

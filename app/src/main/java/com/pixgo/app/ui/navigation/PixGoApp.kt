@@ -13,6 +13,11 @@ import com.pixgo.app.core.connection.usb.supportsUsbFileTransferTransport
 import com.pixgo.app.core.logging.AppLogger
 import com.pixgo.app.core.permission.PermissionManager
 import com.pixgo.app.service.TransferService
+import com.pixgo.app.ui.screens.AiRetouchScreen
+import com.pixgo.app.ui.screens.AiSettingsScreen
+import com.pixgo.app.viewmodel.AiRetouchViewModel
+import com.pixgo.app.viewmodel.AiSettingsViewModel
+import com.pixgo.app.ui.screens.AssetLibraryScreen
 import com.pixgo.app.ui.screens.BatteryOptimizationScreen
 import com.pixgo.app.ui.screens.CacheClearScreen
 import com.pixgo.app.ui.screens.ConnectionTroubleshootScreen
@@ -23,6 +28,7 @@ import com.pixgo.app.ui.screens.HomeScreen
 import com.pixgo.app.ui.screens.OnboardingScreen
 import com.pixgo.app.ui.screens.LogViewerScreen
 import com.pixgo.app.ui.screens.PermissionScreen
+import com.pixgo.app.ui.screens.PhotographyHomeScreen
 import com.pixgo.app.ui.screens.PhotoViewerScreen
 import com.pixgo.app.ui.screens.SceneSelectScreen
 import com.pixgo.app.ui.screens.SettingsScreen
@@ -33,12 +39,15 @@ import com.pixgo.app.core.file.CameraFile
 import com.pixgo.app.viewmodel.FileBrowserViewModel
 import com.pixgo.app.viewmodel.HomeViewModel
 import com.pixgo.app.viewmodel.ConnectionTroubleshootViewModel
+import com.pixgo.app.viewmodel.AssetLibraryViewModel
 import com.pixgo.app.viewmodel.FtpConnectViewModel
 import com.pixgo.app.viewmodel.LogViewerViewModel
 import com.pixgo.app.viewmodel.SettingsViewModel
 import com.pixgo.app.viewmodel.PhotoViewerViewModel
 import com.pixgo.app.viewmodel.TransferHistoryViewModel
 import com.pixgo.app.viewmodel.TransferViewModel
+import com.pixgo.app.viewmodel.PhotographyViewModel
+import com.pixgo.app.core.asset.AssetSummary
 import com.pixgo.app.ui.components.LocalPixGoAdaptiveLayoutOverride
 import com.pixgo.app.ui.components.resolvePixGoAdaptiveLayout
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,8 +59,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.NavDestination.Companion.hasRoute
+import com.pixgo.app.ui.components.PixGoNavigationShell
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.NavController
@@ -70,12 +84,23 @@ fun PixGoApp(
     onOnboardingCompleted: () -> Unit = {},
     initialScreen: String? = null
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val navController = rememberNavController()
     onNavControllerCreated(navController)
+    val backStack by navController.currentBackStackEntryAsState()
+    val destination = backStack?.destination
+    val mainSection = when {
+        destination?.hasRoute<HomeRoute>() == true -> 0
+        destination?.hasRoute<AssetLibraryRoute>() == true -> 1
+        destination?.hasRoute<AiRetouchRoute>() == true -> 2
+        destination?.hasRoute<WorksRoute>() == true -> 3
+        destination?.hasRoute<SettingsRoute>() == true -> 4
+        else -> -1
+    }
     val activeConnectionState by connectionManager.connectionState.collectAsState()
     var selectedCamera by remember { mutableStateOf<CameraInfo?>(null) }
     var pendingTroubleshootResult by remember { mutableStateOf<TroubleshootResult?>(null) }
-    var lastTroubleshootMessage by remember { mutableStateOf("") }
+    var lastTroubleshootMessage by rememberSaveable { mutableStateOf("") }
     var pendingTransferFiles by remember { mutableStateOf<List<CameraFile>>(emptyList()) }
     var hasNavigatedOnConnect by remember { mutableStateOf(false) }
 
@@ -126,13 +151,37 @@ fun PixGoApp(
         val availableWidthDp = maxWidth.value.roundToInt().coerceAtLeast(1)
         val availableHeightDp = maxHeight.value.roundToInt().coerceAtLeast(1)
         val adaptiveLayout = resolvePixGoAdaptiveLayout(
-            screenWidthDp = availableWidthDp,
+            screenWidthDp = if (mainSection >= 0 && availableWidthDp >= 700) availableWidthDp - 96 else availableWidthDp,
             screenHeightDp = availableHeightDp
         )
 
         CompositionLocalProvider(
             LocalPixGoAdaptiveLayoutOverride provides adaptiveLayout
         ) {
+            val navigateToPrimary: (Int) -> Unit = { section ->
+                if (section != mainSection) {
+                    val target: Any = when (section) { 0 -> HomeRoute; 1 -> AssetLibraryRoute; 2 -> AiRetouchRoute(); 3 -> WorksRoute; else -> SettingsRoute }
+                    // Return to the visible parent without restoring its saved child screen.
+                    val previous = navController.previousBackStackEntry?.destination
+                    val isPreviousSection = when (section) {
+                        0 -> previous?.hasRoute<HomeRoute>() == true
+                        1 -> previous?.hasRoute<AssetLibraryRoute>() == true
+                        2 -> previous?.hasRoute<AiRetouchRoute>() == true
+                        3 -> previous?.hasRoute<WorksRoute>() == true
+                        else -> previous?.hasRoute<SettingsRoute>() == true
+                    }
+                    if (isPreviousSection) {
+                        navController.popBackStack()
+                    } else {
+                        navController.navigate(target) {
+                            popUpTo(HomeRoute) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                }
+            }
+            PixGoNavigationShell(selected = mainSection, expanded = maxWidth >= 700.dp, onNavigate = navigateToPrimary) {
             NavHost(
                 navController = navController,
                 startDestination = startDestination
@@ -203,7 +252,8 @@ fun PixGoApp(
                 },
                 onPermissionCheckClick = { navController.navigate(PermissionRoute) },
                 onTutorialClick = { navController.navigate(OnboardingRoute) },
-                onSettingsClick = { navController.navigate(SettingsRoute) },
+                onSettingsClick = { navigateToPrimary(4) },
+                onPhotographyClick = { navigateToPrimary(1) },
                 onTransferHistoryClick = {
                     navController.navigate(TransferHistoryRoute) {
                         launchSingleTop = true
@@ -231,6 +281,74 @@ fun PixGoApp(
             }
         }
 
+        composable<AssetLibraryRoute> {
+            val assetLibraryViewModel: AssetLibraryViewModel = hiltViewModel()
+            AssetLibraryScreen(
+                viewModel = assetLibraryViewModel,
+                onBack = { navController.safePopBackStack(appLogger, "AssetLibrary") },
+                onOpenGallerySync = { navController.navigate(PhotographyRoute) },
+                onOpenAi = { navigateToPrimary(2) },
+                onRetouch = { summary -> navController.navigate(AiRetouchRoute(summary.asset.assetId)) },
+                onOpenDirectory = { summary ->
+                    com.pixgo.app.core.file.AssetFileLocation.open(context, summary.primaryFile?.filePath.orEmpty())
+                },
+                onOpenFile = { summary: AssetSummary ->
+                    summary.primaryFile?.let { file ->
+                        if (summary.asset.mediaType == "VIDEO") {
+                            navController.navigate(
+                                VideoPreviewRoute(
+                                    videoUri = file.filePath,
+                                    fileSize = file.byteSize
+                                )
+                            )
+                        } else {
+                            assetLibraryViewModel.prepareOriginalPreview(summary)
+                            navController.navigate(PhotoViewerRoute(fileUri = file.filePath))
+                        }
+                    }
+                }
+            )
+        }
+
+        composable<WorksRoute> {
+            val viewModel: AssetLibraryViewModel = hiltViewModel()
+            AssetLibraryScreen(viewModel = viewModel, worksOnly = true,
+                onBack = { navController.safeNavigateToHome(appLogger, "Works") },
+                onOpenGallerySync = { navController.navigate(PhotographyRoute) },
+                onOpenAi = { navigateToPrimary(2) },
+                onRetouch = { navController.navigate(AiRetouchRoute(it.asset.assetId)) },
+                onOpenDirectory = { summary ->
+                    com.pixgo.app.core.file.AssetFileLocation.open(context, summary.primaryFile?.filePath.orEmpty())
+                },
+                onOpenFile = { summary -> summary.primaryFile?.let { file ->
+                    viewModel.prepareOriginalPreview(summary)
+                    navController.navigate(PhotoViewerRoute(fileUri = file.filePath))
+                } })
+        }
+
+        composable<AiRetouchRoute> { entry ->
+            val route = entry.toRoute<AiRetouchRoute>()
+            val viewModel: AiRetouchViewModel = hiltViewModel()
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                if (viewModel.state.value.sourceId.isBlank() && route.sourceAssetId.isNotBlank()) viewModel.setSource(route.sourceAssetId)
+            }
+            AiRetouchScreen(viewModel, onBack = { navController.popBackStack() },
+                onConfigure = { navController.navigate(AiSettingsRoute) },
+                onViewImage = { filePath -> navController.navigate(PhotoViewerRoute(fileUri = filePath)) })
+        }
+
+        composable<AiSettingsRoute> {
+            val viewModel: AiSettingsViewModel = hiltViewModel()
+            AiSettingsScreen(viewModel, onBack = { navController.popBackStack() })
+        }
+
+        composable<PhotographyRoute> {
+            val photographyViewModel: PhotographyViewModel = hiltViewModel()
+            PhotographyHomeScreen(
+                viewModel = photographyViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable<FileBrowserRoute> { entry ->
             val fileBrowserViewModel: FileBrowserViewModel = hiltViewModel()
             val connectionState by connectionManager.connectionState.collectAsState()
@@ -298,7 +416,7 @@ fun PixGoApp(
                     appLogger.info("PixGoApp", "FileBrowser onBackClick, currentRoute=${navController.currentDestination?.route}")
                     navController.safeNavigateToHome(appLogger, "FileBrowser")
                 },
-                onSettingsClick = { navController.navigate(SettingsRoute) },
+                onSettingsClick = { navigateToPrimary(4) },
                 onHomeClick = {
                     navController.popBackStack(HomeRoute, inclusive = false)
                 }
@@ -345,7 +463,8 @@ fun PixGoApp(
                 },
                 onBatteryOptimizationClick = { navController.navigate(BatteryOptimizationRoute) },
                 onCacheClearClick = { navController.navigate(CacheClearRoute) },
-                onFeedbackClick = { navController.navigate(FeedbackRoute) }
+                onFeedbackClick = { navController.navigate(FeedbackRoute) },
+                onAiSettingsClick = { navController.navigate(AiSettingsRoute) }
             )
         }
 
@@ -443,6 +562,7 @@ fun PixGoApp(
                     )
                 } else if (state is ConnectionState.Error && state.troubleshootResult != null) {
                     pendingTroubleshootResult = state.troubleshootResult
+                    lastTroubleshootMessage = state.message
                 }
             }
 
@@ -466,6 +586,7 @@ fun PixGoApp(
             FtpConnectScreen(
                 savePath = settings.savePath,
                 viewModel = ftpConnectViewModel,
+                onSavePathChange = settingsViewModel::setSavePath,
                 onBackClick = {
                     navController.safePopBackStack(appLogger, "FtpConnect")
                 },
@@ -486,6 +607,7 @@ fun PixGoApp(
             )
         }
 
+            }
             }
         }
     }

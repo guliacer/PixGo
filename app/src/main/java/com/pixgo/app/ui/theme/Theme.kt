@@ -14,6 +14,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -63,7 +64,16 @@ fun PixGoTheme(
         context = context
     )
 
-    val extendedColors = if (useDarkTheme) darkExtendedColors else lightExtendedColors
+    val extendedColors = (if (useDarkTheme) darkExtendedColors else lightExtendedColors).copy(
+        ftpAccent = colorScheme.primary,
+        ftpOnAccent = colorScheme.onPrimary,
+        ftpPageBackground = colorScheme.background,
+        ftpPageBackgroundEnd = colorScheme.background,
+        ftpCardContainer = colorScheme.surface,
+        ftpStatusContainer = colorScheme.surfaceContainerLow,
+        ftpGalleryContainer = colorScheme.surface,
+        ftpWaterDropProgress = colorScheme.primary
+    )
 
     SideEffect {
         context.findComponentActivity()?.syncWithColorScheme(
@@ -142,15 +152,15 @@ private fun resolveColorScheme(
 
 private fun presetToLightColorScheme(preset: MorandiThemePreset) = androidx.compose.material3.lightColorScheme(
     primary = preset.primary,
-    onPrimary = preset.surfaceBright,
+    onPrimary = if (contrastRatio(preset.primary, preset.surfaceBright) >= 4.5) preset.surfaceBright else preset.ink,
     primaryContainer = preset.primarySoft,
     onPrimaryContainer = preset.ink,
     secondary = preset.secondary,
-    onSecondary = preset.surfaceBright,
+    onSecondary = if (contrastRatio(preset.secondary, preset.surfaceBright) >= 4.5) preset.surfaceBright else preset.ink,
     secondaryContainer = preset.secondarySoft,
     onSecondaryContainer = preset.ink,
     tertiary = preset.tertiary,
-    onTertiary = preset.surfaceBright,
+    onTertiary = if (contrastRatio(preset.tertiary, preset.surfaceBright) >= 4.5) preset.surfaceBright else preset.ink,
     tertiaryContainer = preset.tertiarySoft,
     onTertiaryContainer = preset.ink,
     error = preset.error,
@@ -160,6 +170,11 @@ private fun presetToLightColorScheme(preset: MorandiThemePreset) = androidx.comp
     background = preset.surface,
     onBackground = preset.ink,
     surface = preset.surfaceBright,
+    surfaceContainerLowest = preset.surfaceBright,
+    surfaceContainerLow = lerp(preset.surfaceBright, preset.surface, 0.45f),
+    surfaceContainer = preset.surfaceBright,
+    surfaceContainerHigh = lerp(preset.surfaceBright, preset.surfaceMuted, 0.40f),
+    surfaceContainerHighest = preset.surfaceMuted,
     onSurface = preset.ink,
     surfaceVariant = preset.surfaceMuted,
     onSurfaceVariant = preset.inkSoft,
@@ -190,6 +205,11 @@ private fun presetToDarkColorScheme(preset: MorandiThemePreset) = darkColorSchem
     background = darken(preset.surface, 0.85f),
     onBackground = preset.surfaceBright,
     surface = darken(preset.surface, 0.80f),
+    surfaceContainerLowest = darken(preset.surface, 0.88f),
+    surfaceContainerLow = darken(preset.surface, 0.82f),
+    surfaceContainer = darken(preset.surface, 0.80f),
+    surfaceContainerHigh = darken(preset.surface, 0.76f),
+    surfaceContainerHighest = darken(preset.surface, 0.72f),
     onSurface = preset.surfaceBright,
     surfaceVariant = darken(preset.surfaceMuted, 0.70f),
     onSurfaceVariant = preset.outline,
@@ -235,9 +255,9 @@ private fun buildCustomLightColorScheme(
     val ink = hsvColor(surfaceHue, 0.14f, 0.24f)
     val inkSoft = hsvColor(surfaceHue, 0.10f, 0.42f)
     val outline = hsvColor(surfaceHue, 0.10f, 0.68f)
-    val onPrimary = if (contrastRatio(primaryColor, surfaceBright) >= 3.0) surfaceBright else ink
-    val onSecondary = if (contrastRatio(secondaryColor, surfaceBright) >= 3.0) surfaceBright else ink
-    val onTertiary = if (contrastRatio(tertiaryColor, surfaceBright) >= 3.0) surfaceBright else ink
+    val onPrimary = if (contrastRatio(primaryColor, surfaceBright) >= 4.5) surfaceBright else ink
+    val onSecondary = if (contrastRatio(secondaryColor, surfaceBright) >= 4.5) surfaceBright else ink
+    val onTertiary = if (contrastRatio(tertiaryColor, surfaceBright) >= 4.5) surfaceBright else ink
 
     return androidx.compose.material3.lightColorScheme(
         primary = primaryColor,

@@ -1,6 +1,7 @@
 package com.pixgo.app.di
 
 import android.content.Context
+import androidx.work.WorkManager
 import com.pixgo.app.core.connection.BatteryOptimizationGuide
 import com.pixgo.app.core.connection.ConnectionManager
 import com.pixgo.app.core.connection.ConnectionTroubleshooter

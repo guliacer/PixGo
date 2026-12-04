@@ -166,5 +166,6 @@ class KeyStoreManager @Inject constructor(
 
         const val ALIAS_ENCRYPTION_KEY = "pixgo_encryption_key"
         const val ALIAS_FTP_CREDENTIALS = "pixgo_ftp_credentials"
+        const val ALIAS_GALLERY_OIDC = "pixgo_gallery_oidc_v1"
     }
 }

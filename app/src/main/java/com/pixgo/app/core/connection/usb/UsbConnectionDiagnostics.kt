@@ -34,6 +34,14 @@ internal fun UsbConnectionDiagnostics.supportsUsbFileTransferTransport(): Boolea
 }
 
 object UsbConnectionInspector {
+    fun isCameraDevice(device: UsbDevice): Boolean {
+        val diagnostics = inspect(device, permissionGranted = false)
+        val hasBulkTransport = diagnostics.bulkInEndpointCount > 0 &&
+            diagnostics.bulkOutEndpointCount > 0
+        return diagnostics.supportsUsbFileTransferTransport() ||
+            (hasBulkTransport && (device.vendorId == SONY_VENDOR_ID || device.vendorId == DJI_VENDOR_ID))
+    }
+
     fun inspect(device: UsbDevice, permissionGranted: Boolean): UsbConnectionDiagnostics {
         val interfaces = (0 until device.interfaceCount).map { index ->
             val usbInterface = device.getInterface(index)
@@ -91,6 +99,7 @@ object UsbConnectionInspector {
     }
 
     private const val SONY_VENDOR_ID = 0x054C
+    private const val DJI_VENDOR_ID = 0x2CA3
     private const val USB_CLASS_STILL_IMAGE = 6
     private const val USB_CLASS_MASS_STORAGE = 8
 

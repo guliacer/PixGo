@@ -2,6 +2,10 @@
 
 package com.pixgo.app.ui.screens
 
+import com.pixgo.app.ui.components.PixGoScaffold
+import com.pixgo.app.ui.components.PixGoTopAppBar
+import com.pixgo.app.ui.components.StudioPageHeading
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,19 +92,15 @@ fun CacheClearScreen(
         cacheSize = viewModel.getCacheSize()
     }
 
-    Scaffold(
+    PixGoScaffold(
         topBar = {
-            CenterAlignedTopAppBar(
+            PixGoTopAppBar(
                 title = { Text(localizedText("清理缓存", "Clear Cache", "キャッシュをクリア")) },
                 navigationIcon = {
                     HapticIconButton(onClick = { navController.popBackStack() }) {
                         Icon(PixGoIcons.Back, contentDescription = localizedText("返回", "Back", "戻る"))
                     }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                }
             )
         }
     ) { padding ->
@@ -114,9 +114,10 @@ fun CacheClearScreen(
                     .padding(padding)
                     .padding(horizontal = adaptiveLayout.pagePadding)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                StudioPageHeading(localizedText("轻装，继续创作", "Room for your next shot", "次の一枚のための空き容量"), localizedText("仅清理可重建缓存，原始照片和作品保留。", "Rebuildable cache only. Original photos and works are preserved.", "再生成できるキャッシュのみ。原本と作品は保持されます。"), Modifier.padding(top = 24.dp))
                 CacheRing(cacheSize = cacheSize, isCleared = clearState == CacheClearState.Cleared)
 
                 Box(modifier = Modifier.height(PixGoSpacing.large))

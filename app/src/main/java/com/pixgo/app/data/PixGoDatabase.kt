@@ -142,6 +142,73 @@ interface BrowsedCameraFileDao {
     }
 }
 
+
+@Entity(tableName = "gallery_upload_tasks", indices = [Index(value = ["status", "createdAt"])])
+data class GalleryUploadTaskRecord(
+    @PrimaryKey val localImportId: String,
+    val accountSubjectHash: String?,
+    val projectId: String?,
+    val projectName: String?,
+    val albumId: String?,
+    val albumName: String?,
+    val sessionId: String?,
+    val localPath: String,
+    val originalFilename: String,
+    val fileSize: Long,
+    val uploadedBytes: Long,
+    val sha256: String,
+    val mimeType: String,
+    val uploadId: String? = null,
+    val remotePhotoId: String? = null,
+    val status: String = "WAITING",
+    val retryCount: Int = 0,
+    val errorCode: String? = null,
+    val errorMessage: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Dao
+interface GalleryUploadTaskDao {
+    @Query("SELECT * FROM gallery_upload_tasks ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<GalleryUploadTaskRecord>>
+
+    @Query("SELECT * FROM gallery_upload_tasks WHERE localImportId = :id LIMIT 1")
+    suspend fun findById(id: String): GalleryUploadTaskRecord?
+
+    @Query("SELECT * FROM gallery_upload_tasks WHERE status IN ('WAITING','RETRYING') ORDER BY createdAt ASC")
+    suspend fun getPending(): List<GalleryUploadTaskRecord>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(record: GalleryUploadTaskRecord): Long
+
+    @Query("UPDATE gallery_upload_tasks SET accountSubjectHash=:accountSubjectHash, projectId=:projectId, projectName=:projectName, albumId=:albumId, albumName=:albumName, updatedAt=:updatedAt WHERE localImportId=:id AND uploadId IS NULL AND status IN ('WAITING','FAILED','RETRYING')")
+    suspend fun assignTarget(id: String, accountSubjectHash: String, projectId: String, projectName: String, albumId: String, albumName: String, updatedAt: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE gallery_upload_tasks SET sessionId=:sessionId, uploadId=:uploadId, status=:status, retryCount=:retryCount, errorCode=:errorCode, errorMessage=:errorMessage, updatedAt=:updatedAt WHERE localImportId=:id")
+    suspend fun updateProgress(id: String, sessionId: String?, uploadId: String?, status: String, retryCount: Int, errorCode: String?, errorMessage: String?, updatedAt: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE gallery_upload_tasks SET fileSize=:fileSize, sha256=:sha256, mimeType=:mimeType, updatedAt=:updatedAt WHERE localImportId=:id")
+    suspend fun updatePreparedFile(id: String, fileSize: Long, sha256: String, mimeType: String, updatedAt: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE gallery_upload_tasks SET uploadedBytes=:uploadedBytes, updatedAt=:updatedAt WHERE localImportId=:id")
+    suspend fun updateUploadedBytes(id: String, uploadedBytes: Long, updatedAt: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE gallery_upload_tasks SET remotePhotoId=:photoId, uploadId=:uploadId, status='COMPLETED', errorCode=NULL, errorMessage=NULL, updatedAt=:updatedAt WHERE localImportId=:id")
+    suspend fun markCompleted(id: String, photoId: String, uploadId: String, updatedAt: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE gallery_upload_tasks SET status=:status, errorCode=:errorCode, errorMessage=:errorMessage, retryCount=:retryCount, updatedAt=:updatedAt WHERE localImportId=:id")
+    suspend fun setState(id: String, status: String, errorCode: String?, errorMessage: String?, retryCount: Int, updatedAt: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE gallery_upload_tasks SET status='RETRYING', updatedAt=:updatedAt WHERE status IN ('PREPARING','UPLOADING','VERIFYING')")
+    suspend fun recoverInterrupted(updatedAt: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE gallery_upload_tasks SET status='PAUSED', updatedAt=:updatedAt WHERE localImportId=:id AND status NOT IN ('COMPLETED','CANCELLED')")
+    suspend fun pause(id: String, updatedAt: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE gallery_upload_tasks SET status='PAUSED', updatedAt=:updatedAt WHERE status NOT IN ('COMPLETED','CANCELLED')")
+    suspend fun pauseAllNonTerminal(updatedAt: Long = System.currentTimeMillis()): Int
+}
 @Database(
     entities = [
         ImportedFile::class,
@@ -149,7 +216,14 @@ interface BrowsedCameraFileDao {
         BrowsedCameraFileRecord::class,
         SonyFirmwareProfile::class,
         ConnectionLog::class,
-        OtherBrandTroubleshootProfile::class
+        OtherBrandTroubleshootProfile::class,
+        GalleryUploadTaskRecord::class,
+        PhotographyProjectRecord::class,
+        MediaAssetRecord::class,
+        MediaAssetFileRecord::class,
+        AssetProjectRefRecord::class,
+        AssetRelationRecord::class,
+        AiJobRecord::class
     ],
     version = PixGoDatabase.VERSION,
     exportSchema = true
@@ -162,8 +236,11 @@ abstract class PixGoDatabase : RoomDatabase() {
     abstract fun sonyFirmwareProfileDao(): SonyFirmwareProfileDao
     abstract fun connectionLogDao(): ConnectionLogDao
     abstract fun otherBrandTroubleshootProfileDao(): OtherBrandTroubleshootProfileDao
+    abstract fun galleryUploadTaskDao(): GalleryUploadTaskDao
+    abstract fun assetLibraryDao(): AssetLibraryDao
+    abstract fun aiJobDao(): AiJobDao
 
     companion object {
-        const val VERSION = 10
+        const val VERSION = 14
     }
 }

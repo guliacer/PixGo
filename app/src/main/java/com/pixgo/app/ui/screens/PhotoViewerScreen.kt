@@ -514,7 +514,7 @@ fun PhotoViewerScreen(
 }
 
 @Composable
-private fun ViewerPage(
+internal fun ViewerPage(
     item: PhotoViewerPageUiState,
     selected: Boolean,
     scale: Float,
@@ -525,7 +525,8 @@ private fun ViewerPage(
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     onTransform: (zoomChange: Float, panChange: Offset) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onDoubleTap: (() -> Unit)? = null
 ) {
     val latestScale by rememberUpdatedState(scale)
     val latestOnTransform by rememberUpdatedState(onTransform)
@@ -570,7 +571,8 @@ private fun ViewerPage(
             .pointerInput(item.filePath) {
                 detectTapGestures(
                     onTap = { onTap() },
-                    onLongPress = { onLongPress() }
+                    onLongPress = { onLongPress() },
+                    onDoubleTap = onDoubleTap?.let { action -> { _: Offset -> action() } }
                 )
             }
             .pointerInput(item.filePath) {

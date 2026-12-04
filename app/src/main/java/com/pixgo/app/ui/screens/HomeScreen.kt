@@ -24,13 +24,12 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,6 +59,7 @@ fun HomeScreen(
     onPermissionCheckClick: () -> Unit,
     onTutorialClick: () -> Unit = {},
     onSettingsClick: () -> Unit,
+    onPhotographyClick: () -> Unit = {},
     onTransferHistoryClick: () -> Unit,
     onFtpClick: () -> Unit = {},
     downloadedImages: List<CameraFile> = emptyList(),
@@ -88,6 +88,7 @@ fun HomeScreen(
         onPermissionCheckClick = onPermissionCheckClick,
         onTutorialClick = onTutorialClick,
         onSettingsClick = onSettingsClick,
+        onPhotographyClick = onPhotographyClick,
         onTransferHistoryClick = onTransferHistoryClick,
         onFtpClick = onFtpClick,
         onDismissConnectionError = homeViewModel::dismissConnectionError,
@@ -112,6 +113,7 @@ fun HomeScreenContent(
     onPermissionCheckClick: () -> Unit,
     onTutorialClick: () -> Unit = {},
     onSettingsClick: () -> Unit,
+    onPhotographyClick: () -> Unit = {},
     onTransferHistoryClick: () -> Unit,
     onFtpClick: () -> Unit = {},
     onDismissConnectionError: (String) -> Unit = {},
@@ -122,7 +124,6 @@ fun HomeScreenContent(
 ) {
     val adaptiveLayout = rememberPixGoAdaptiveLayout()
     val snackbarHostState = remember { SnackbarHostState() }
-    var showUsbAccessDialog by remember { mutableStateOf(false) }
     val showStatusBar = shouldShowHomeConnectionStatusBar(
         connectionState = connectionState,
         dismissedErrorMessage = dismissedConnectionErrorMessage
@@ -234,11 +235,16 @@ fun HomeScreenContent(
                     )
                     cameras.isEmpty() -> ConnectionGuide(
                         onTransferHistoryClick = onTransferHistoryClick,
-                        onUsbClick = { showUsbAccessDialog = true },
+                        onUsbClick = onConnectUsb,
                         onFtpClick = onFtpClick,
                         showUsbButton = settings.showUsbButton,
                         showFtpButton = settings.showFtpButton,
-                        isConnecting = connectionState is ConnectionState.Connecting
+                        isConnecting = connectionState is ConnectionState.Connecting,
+                        onPhotographyClick = onPhotographyClick,
+                        images = downloadedImages,
+                        thumbnails = downloadedThumbnailBitmaps,
+                        onRequestThumbnail = onDownloadedThumbnailVisible,
+                        onOpenImage = onDownloadedImageClick
                     )
 
                     else -> {
@@ -272,13 +278,4 @@ fun HomeScreenContent(
         }
     }
 
-    if (showUsbAccessDialog) {
-        UsbAccessDialog(
-            onConfirm = {
-                showUsbAccessDialog = false
-                onConnectUsb()
-            },
-            onDismiss = { showUsbAccessDialog = false }
-        )
-    }
 }

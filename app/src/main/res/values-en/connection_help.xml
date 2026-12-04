@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connection_help_title">Connection help</string>
+    <string name="connection_help_recheck">Check again</string>
+    <string name="connection_help_retry">Retry connection</string>
+    <string name="connection_help_connecting">Connecting to the camera…</string>
+    <string name="connection_help_checking">Checking the connection…</string>
+    <string name="connection_help_ready">Ready to reconnect</string>
+    <string name="connection_help_ready_hint">Connection checks are complete. Retry below.</string>
+    <string name="connection_help_no_camera">No camera detected</string>
+    <string name="connection_help_no_camera_hint">Connect your camera to your phone, then try again.</string>
+    <string name="connection_help_failed">Connection incomplete</string>
+    <string name="connection_help_failed_hint">Check the items below and try again.</string>
+    <string name="connection_help_next">Before connecting</string>
+    <string name="connection_help_cable">Keep the camera on. Use a data cable or an OTG adapter that supports file transfer.</string>
+    <string name="connection_help_mode">Set the camera USB mode to %1$s or file transfer.</string>
+    <string name="connection_help_details">Diagnostic details</string>
+    <string name="connection_help_hide_details">Hide details</string>
+    <string name="connection_help_type">Connection</string>
+    <string name="connection_help_brand">Camera brand</string>
+    <string name="connection_help_camera">Camera</string>
+    <string name="connection_help_mode_label">Suggested mode</string>
+    <string name="connection_help_address">Device address</string>
+    <string name="connection_help_vendor">Vendor ID</string>
+    <string name="connection_help_system">System details</string>
+    <string name="connection_help_logs">View logs</string>
+    <string name="connection_help_autofix">Try repair</string>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_model_type_text">Text model</string>
+    <string name="ai_model_type_image">Image model</string>
+    <string name="ai_manual_model">Model ID</string>
+    <string name="ai_add_models">Add model</string>
+    <string name="ai_config_select_before_save">Fetch and select models, or add them manually, then save everything together.</string>
+    <string name="ai_remove_model">Remove model</string>
+    <string name="ai_model_default">Default model</string>
+    <string name="ai_model_set_default">Set as default</string>
+    <string name="ai_config_fetching">Fetching models…</string>
+    <string name="ai_config_save_all">Save API and models</string>
+    <string name="ai_select_models">Select models</string>
+    <string name="ai_config_checked">Selected: %1$d</string>
+    <string name="ai_config_check_all">Select all</string>
+    <string name="ai_config_uncheck_all">Clear selection</string>
+    <string name="ai_add_to_configuration">Add to configuration</string>
+    <string name="ai_delete_service_title">Delete this API?</string>
+    <string name="ai_discard_title">Discard unsaved changes?</string>
+    <string name="ai_discard_message">API and model changes have not been saved.</string>
+    <string name="ai_discard">Discard</string>
+    <string name="ai_keep_editing">Keep editing</string>
+    <string name="ai_error_models_empty">This API returned no models. You can add a model ID manually.</string>
+    <string name="ai_connection_list">AI connections</string>
+    <string name="ai_connection_current">Current connection</string>
+    <string name="ai_connection_new">New connection</string>
+    <string name="ai_connection_rename">Edit connection name</string>
+    <string name="ai_connection_actions">Connection actions</string>
+    <string name="ai_connection_enabled">Enabled</string>
+    <string name="ai_connection_disabled">Disabled</string>
+    <string name="ai_connection_query">Query models</string>
+    <string name="ai_connection_model">Model</string>
+    <string name="ai_connection_default">Default</string>
+    <string name="ai_connection_type_text">Text</string>
+    <string name="ai_connection_type_image">Image</string>
+    <string name="ai_connection_key_saved">Key saved</string>
+    <string name="ai_connection_copy_url">Copy API URL</string>
+    <string name="ai_connection_manual_hint">Enter a model ID</string>
+    <string name="ai_connection_done">Done</string>
+    <string name="ai_connection_saving">Saving…</string>
+    <string name="ai_connection_failed">Request failed. Check the URL and key or try again later.</string>
+    <string name="ai_connection_cancel">Cancel</string>
+</resources>

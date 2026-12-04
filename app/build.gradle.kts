@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -21,6 +22,20 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "1.0.1"
+
+        val oidcRedirectUri = providers.gradleProperty("PIXGO_OIDC_REDIRECT_URI").orElse("com.pixgo.app:/oauth2redirect").get()
+        val parsedOidcRedirectUri = URI(oidcRedirectUri)
+        require(
+            parsedOidcRedirectUri.scheme == "com.pixgo.app" &&
+                parsedOidcRedirectUri.host == null &&
+                parsedOidcRedirectUri.path == "/oauth2redirect" &&
+                parsedOidcRedirectUri.rawQuery == null &&
+                parsedOidcRedirectUri.rawFragment == null
+        ) { "PIXGO_OIDC_REDIRECT_URI must use the registered com.pixgo.app:/oauth2redirect custom URI" }
+        manifestPlaceholders["appAuthRedirectScheme"] = parsedOidcRedirectUri.scheme
+        buildConfigField("String", "GALLERY_API_BASE_URL", "\"${providers.gradleProperty("PIXGO_GALLERY_API_BASE_URL").orElse("").get()}\"")
+        buildConfigField("String", "GALLERY_OIDC_CLIENT_ID", "\"${providers.gradleProperty("PIXGO_OIDC_CLIENT_ID").orElse("").get()}\"")
+        buildConfigField("String", "GALLERY_OIDC_REDIRECT_URI", "\"$oidcRedirectUri\"")
 
         // Phase 3: 启用 Room schema 导出
         ksp {
@@ -134,6 +149,9 @@ dependencies {
     ksp(libs.room.compiler)
 
     implementation(libs.work.runtime.ktx)
+    implementation(libs.appauth)
+    implementation(libs.hilt.work)
+    ksp(libs.hilt.compiler)
 
     implementation(libs.libaums)
 

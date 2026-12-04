@@ -1,6 +1,10 @@
 package com.pixgo.app.ui.screens
 
-import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.activity.compose.BackHandler
@@ -32,6 +36,9 @@ import com.pixgo.app.ui.icons.PixGoIconDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,16 +47,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.pixgo.app.R
 import com.pixgo.app.core.permission.PermissionManager
 import com.pixgo.app.core.permission.PermissionStatus
 import com.pixgo.app.ui.components.PixGoScaffold
-import com.pixgo.app.ui.components.PixGoAlertDialog
-import com.pixgo.app.ui.components.PixGoDialogPrimaryAction
-import com.pixgo.app.ui.components.PixGoDialogSecondaryAction
 import com.pixgo.app.ui.components.HapticButton
 import com.pixgo.app.ui.components.HapticTextButton
 import com.pixgo.app.ui.components.PixGoLayout
@@ -59,7 +71,10 @@ import com.pixgo.app.ui.components.rememberPixGoAdaptiveLayout
 import com.pixgo.app.ui.icons.PixGoIcons
 import com.pixgo.app.ui.theme.PixGoSpacing
 import com.pixgo.app.ui.localization.localizedText
+import com.pixgo.app.ui.localization.pixGoStringResource
 import com.pixgo.app.ui.test.PixGoTestTags
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Immutable
 data class PermissionScreenState(
@@ -69,6 +84,23 @@ data class PermissionScreenState(
     val usbStatus: PermissionStatus,
     val showNotificationPermission: Boolean,
     val showFileAccessPermission: Boolean = true
+) {
+    val allPermissionsGranted: Boolean
+        get() = (mediaStatus == PermissionStatus.Granted || mediaStatus == PermissionStatus.ShouldShowRationale) &&
+            (!showFileAccessPermission || fileAccessStatus == PermissionStatus.Granted) &&
+            (!showNotificationPermission || notificationStatus == PermissionStatus.Granted)
+}
+
+private fun readPermissionScreenState(
+    permissionManager: PermissionManager,
+    usbStatus: PermissionStatus = PermissionStatus.NotConnected
+) = PermissionScreenState(
+    mediaStatus = permissionManager.checkMediaPermission(),
+    fileAccessStatus = permissionManager.checkFileManagementPermission(),
+    notificationStatus = permissionManager.checkNotificationPermission(),
+    usbStatus = usbStatus,
+    showNotificationPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+    showFileAccessPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
 )
 
 @Composable
@@ -77,159 +109,110 @@ fun PermissionScreen(
     permissionManager: PermissionManager
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val isWindowFocused = LocalWindowInfo.current.isWindowFocused
+    var state by remember(permissionManager) { mutableStateOf(readPermissionScreenState(permissionManager)) }
+    var requestInFlight by remember { mutableStateOf(false) }
+    var usbRefreshVersion by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(permissionManager, usbRefreshVersion) {
+        val usbStatus = withContext(Dispatchers.IO) { permissionManager.checkUsbPermission() }
+        state = readPermissionScreenState(permissionManager, usbStatus)
+    }
 
     BackHandler(onBack = {})
 
-    var mediaStatus by remember { mutableStateOf(permissionManager.checkMediaPermission()) }
-    var fileAccessStatus by remember { mutableStateOf(permissionManager.checkFileManagementPermission()) }
-    var notificationStatus by remember { mutableStateOf(permissionManager.checkNotificationPermission()) }
-    val usbStatus = remember { permissionManager.checkUsbPermission() }
-    var showMediaRationale by remember { mutableStateOf(false) }
+    fun refreshStatuses(): PermissionScreenState {
+        usbRefreshVersion++
+        return readPermissionScreenState(permissionManager, state.usbStatus).also { state = it }
+    }
 
-    fun refreshStatuses() {
-        mediaStatus = permissionManager.checkMediaPermission()
-        fileAccessStatus = permissionManager.checkFileManagementPermission()
-        notificationStatus = permissionManager.checkNotificationPermission()
+    // A window can regain focus without the navigation entry receiving another resume event.
+    LaunchedEffect(isWindowFocused) {
+        if (isWindowFocused) refreshStatuses()
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        refreshStatuses()
-        if (permissionManager.isAllPermissionsGranted()) {
-            onPermissionsGranted()
-        }
+        requestInFlight = false
+        if (refreshStatuses().allPermissionsGranted) onPermissionsGranted()
     }
-
     val allFilesAccessLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
+        requestInFlight = false
+        if (refreshStatuses().allPermissionsGranted) onPermissionsGranted()
+    }
+
+    DisposableEffect(context, lifecycleOwner, permissionManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshStatuses()
+        }
+        val usbReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                refreshStatuses()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        ContextCompat.registerReceiver(
+            context,
+            usbReceiver,
+            IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED).apply {
+                addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         refreshStatuses()
-        if (permissionManager.isAllPermissionsGranted()) {
-            onPermissionsGranted()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            context.unregisterReceiver(usbReceiver)
         }
     }
 
-    if (showMediaRationale) {
-        PermissionRationaleDialog(
-            title = localizedText("媒体访问权限", "Media access permission", "メディアアクセス許可"),
-            message = localizedText("PixGo 需要访问照片和视频才能浏览和导入相机中的媒体。如果选择了部分访问，则只有选中的照片可用。建议选择\"允许全部\"以获得完整体验。", "PixGo needs access to photos and videos to browse and import media from your camera. If you selected partial access, only chosen photos will be available. We recommend selecting \\\"Allow all\\\" for the full experience.", "PixGoはカメラからのメディアの閲覧とインポートにアクセス許可が必要です。部分的なアクセスを選択した場合、選択した写真のみが利用可能になります。フル機能を利用するには「すべて許可」を選択することをお勧めします。"),
-            onConfirm = {
-                showMediaRationale = false
-                val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    arrayOf(
-                        Manifest.permission.READ_MEDIA_IMAGES,
-                        Manifest.permission.READ_MEDIA_VIDEO,
-                        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-                    )
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-                } else {
-                    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-                }
-                permissionLauncher.launch(permissions)
-            },
-            onDismiss = { showMediaRationale = false }
-        )
+    fun requestPermissions(missing: Array<String>) {
+        if (requestInFlight) return
+        val current = refreshStatuses()
+        if (missing.isEmpty()) {
+            if (current.allPermissionsGranted) onPermissionsGranted()
+            return
+        }
+        requestInFlight = true
+        permissionLauncher.launch(missing)
+    }
+
+    fun requestFileAccess() {
+        if (requestInFlight) return
+        val current = refreshStatuses()
+        if (current.fileAccessStatus == PermissionStatus.Granted) return
+        permissionManager.createManageAllFilesAccessIntent()?.let { intent ->
+            requestInFlight = true
+            allFilesAccessLauncher.launch(intent)
+        }
     }
 
     PermissionScreenContent(
-        state = PermissionScreenState(
-            mediaStatus = mediaStatus,
-            fileAccessStatus = fileAccessStatus,
-            notificationStatus = notificationStatus,
-            usbStatus = usbStatus,
-            showNotificationPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-            // Android 13+ 不再需要 MANAGE_EXTERNAL_STORAGE，隐藏"所有文件访问"卡片
-            showFileAccessPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-        ),
-        onRequestMediaPermission = {
-            val activity = context as? android.app.Activity
-            if (activity != null && permissionManager.shouldShowRationaleForMedia(activity)) {
-                showMediaRationale = true
-            } else {
-                val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    arrayOf(
-                        Manifest.permission.READ_MEDIA_IMAGES,
-                        Manifest.permission.READ_MEDIA_VIDEO,
-                        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-                    )
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-                } else {
-                    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-                }
-                permissionLauncher.launch(permissions)
-            }
-        },
-        onRequestFileAccess = {
-            permissionManager.createManageAllFilesAccessIntent()?.let(allFilesAccessLauncher::launch)
-        },
-        onRequestNotificationPermission = {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
-            }
-        },
+        state = state,
+        requestInFlight = requestInFlight,
+        onRequestMediaPermission = { requestPermissions(permissionManager.getMissingMediaPermissions()) },
+        onRequestFileAccess = ::requestFileAccess,
+        onRequestNotificationPermission = { requestPermissions(permissionManager.getMissingNotificationPermissions()) },
         onGrantAllClick = {
-            val runtimePermissions = mutableListOf<String>()
-            if (mediaStatus != PermissionStatus.Granted) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    runtimePermissions += Manifest.permission.READ_MEDIA_IMAGES
-                    runtimePermissions += Manifest.permission.READ_MEDIA_VIDEO
-                    runtimePermissions += Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    runtimePermissions += Manifest.permission.READ_MEDIA_IMAGES
-                    runtimePermissions += Manifest.permission.READ_MEDIA_VIDEO
-                } else {
-                    runtimePermissions += Manifest.permission.READ_EXTERNAL_STORAGE
+            if (!requestInFlight) {
+                val current = refreshStatuses()
+                val missing = permissionManager.getMissingRuntimePermissions()
+                when {
+                    current.allPermissionsGranted -> onPermissionsGranted()
+                    missing.isNotEmpty() -> requestPermissions(missing)
+                    current.fileAccessStatus != PermissionStatus.Granted -> requestFileAccess()
                 }
-            }
-            if (
-                notificationStatus != PermissionStatus.Granted &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-            ) {
-                runtimePermissions += Manifest.permission.POST_NOTIFICATIONS
-            }
-
-            when {
-                runtimePermissions.isNotEmpty() -> permissionLauncher.launch(runtimePermissions.toTypedArray())
-                fileAccessStatus != PermissionStatus.Granted -> {
-                    permissionManager.createManageAllFilesAccessIntent()?.let(allFilesAccessLauncher::launch)
-                }
-
-                else -> onPermissionsGranted()
             }
         },
-        onContinueClick = onPermissionsGranted
+        onContinueClick = { if (!requestInFlight) onPermissionsGranted() }
     )
 }
 
-@Composable
-private fun PermissionRationaleDialog(
-    title: String,
-    message: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    PixGoAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = {
-            PixGoDialogPrimaryAction(
-                text = localizedText("继续", "Continue", "続行"),
-                onClick = onConfirm
-            )
-        },
-        dismissButton = {
-            PixGoDialogSecondaryAction(
-                text = localizedText("取消", "Cancel", "キャンセル"),
-                onClick = onDismiss
-            )
-        }
-    )
-}
-
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun PermissionScreenContent(
     state: PermissionScreenState,
@@ -237,7 +220,8 @@ fun PermissionScreenContent(
     onRequestFileAccess: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onGrantAllClick: () -> Unit,
-    onContinueClick: () -> Unit
+    onContinueClick: () -> Unit,
+    requestInFlight: Boolean = false
 ) {
     val adaptiveLayout = rememberPixGoAdaptiveLayout()
 
@@ -245,6 +229,7 @@ fun PermissionScreenContent(
         modifier = Modifier
             .fillMaxSize()
             .testTag(PixGoTestTags.PERMISSION_ROOT)
+            .semantics { testTagsAsResourceId = true }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -254,14 +239,18 @@ fun PermissionScreenContent(
                 .padding(horizontal = adaptiveLayout.pagePadding, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(
-                space = PixGoSpacing.smallMedium,
-                alignment = Alignment.CenterVertically
+                space = 16.dp,
+                alignment = Alignment.Top
             )
         ) {
             PixGoWordmarkLogo(contentDescription = null)
+            Text(pixGoStringResource(R.string.permission_audit_title), style = MaterialTheme.typography.headlineSmall)
 
             Text(
-                text = localizedText("导入和通知需要一些权限。", "A few permissions are needed for import and notifications.", "インポートと通知にはいくつかの許可が必要です。"),
+                text = pixGoStringResource(
+                    if (state.allPermissionsGranted) R.string.permission_audit_ready
+                    else R.string.permission_audit_needed
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -302,7 +291,7 @@ fun PermissionScreenContent(
             PermissionCard(
                 icon = PixGoIcons.Usb,
                 title = localizedText("USB 访问", "USB access", "USBアクセス"),
-                description = localizedText("连接兼容的 USB 相机时自动请求。", "Requested automatically when a USB camera is connected.", "互換性のあるUSBカメラが接続されたときに自動的に要求されます。"),
+                description = pixGoStringResource(R.string.permission_audit_usb_description),
                 status = state.usbStatus,
                 testTag = PixGoTestTags.permissionCard("usb"),
                 onClick = null
@@ -312,6 +301,7 @@ fun PermissionScreenContent(
 
             HapticButton(
                 onClick = onGrantAllClick,
+                enabled = !requestInFlight,
                 modifier = Modifier
                     .pixgoContentWidth(PixGoLayout.cardMaxWidth)
                     .height(48.dp)
@@ -325,23 +315,28 @@ fun PermissionScreenContent(
                 )
                 Spacer(modifier = Modifier.width(PixGoSpacing.smallMedium))
                 Text(
-                    localizedText("授权", "Grant permissions", "許可を付与"),
+                    pixGoStringResource(
+                        if (state.allPermissionsGranted) R.string.permission_audit_done
+                        else R.string.permission_audit_grant_missing
+                    ),
                     style = MaterialTheme.typography.titleMedium
                 )
             }
 
-            Spacer(modifier = Modifier.height(PixGoSpacing.extraSmall))
+            if (!state.allPermissionsGranted) {
+                Spacer(modifier = Modifier.height(PixGoSpacing.extraSmall))
 
-            HapticTextButton(
-                onClick = onContinueClick,
-                modifier = Modifier
-                    .pixgoContentWidth(PixGoLayout.cardMaxWidth)
-                    .testTag(PixGoTestTags.PERMISSION_CONTINUE)
-            ) {
-                Text(
-                    localizedText("暂时继续", "Continue for now", "後で続行"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                HapticTextButton(
+                    onClick = onContinueClick,
+                    modifier = Modifier
+                        .pixgoContentWidth(PixGoLayout.cardMaxWidth)
+                        .testTag(PixGoTestTags.PERMISSION_CONTINUE)
+                ) {
+                    Text(
+                        localizedText("暂时继续", "Continue for now", "後で続行"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -401,19 +396,25 @@ private fun PermissionCard(
         }
         val actionBlock: @Composable () -> Unit = {
             when (status) {
+                PermissionStatus.NotConnected -> PermissionStatusPill(
+                    text = pixGoStringResource(R.string.permission_audit_usb_waiting),
+                    icon = PixGoIcons.Usb,
+                    emphasized = false
+                )
+
                 PermissionStatus.Granted -> PermissionStatusPill(
-                    text = localizedText("已完成", "Done", "完了"),
+                    text = pixGoStringResource(R.string.permission_audit_granted),
                     icon = PixGoIcons.CheckCircle,
                     emphasized = true
                 )
 
                 PermissionStatus.ShouldShowRationale -> PermissionActionPill(
-                    text = localizedText("重新查看", "Review", "再確認"),
+                    text = pixGoStringResource(R.string.permission_audit_partial),
                     onClick = onClick
                 )
 
                 PermissionStatus.Denied -> PermissionActionPill(
-                    text = if (onClick != null) localizedText("授权", "Grant", "許可") else localizedText("自动", "Auto", "自動"),
+                    text = if (onClick != null) localizedText("授权", "Grant", "許可") else pixGoStringResource(R.string.permission_audit_usb_grant_when_connected),
                     onClick = onClick
                 )
             }

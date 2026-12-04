@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ftp_save_location_change">更换保存位置</string>
+    <string name="ftp_save_location_updated">保存位置已更新</string>
+    <string name="ftp_save_location_failed">未能更换保存位置，请重新选择可写目录</string>
+</resources>

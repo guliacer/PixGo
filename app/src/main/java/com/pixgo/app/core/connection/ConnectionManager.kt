@@ -77,6 +77,8 @@ class ConnectionManager(
     private val pendingUsbCamera = AtomicReference<CameraInfo>(null)
     private val connectGeneration = AtomicLong(0)
     private var lastUsbConnectionInfo: CameraInfo? = null
+    private val usbPermissionRequestLock = Any()
+    private val pendingUsbPermissionRequests = mutableSetOf<String>()
 
     suspend fun discoverCameras(): List<CameraInfo> = withContext(Dispatchers.IO) {
         val cameras = mutableListOf<CameraInfo>()
@@ -214,8 +216,10 @@ class ConnectionManager(
             if (!usbMtpClient.hasUsbPermission(targetDevice)) {
                 appLogger.info("ConnectionManager", "Requesting USB permission")
                 requestUsbPermission(targetDevice)
-                scheduleUsbPermissionRecheck(targetDevice)
-                return@withContext ConnectionState.Connecting(ConnectionType.USB)
+                if (!usbMtpClient.hasUsbPermission(targetDevice)) {
+                    scheduleUsbPermissionRecheck(targetDevice)
+                    return@withContext ConnectionState.Connecting(ConnectionType.USB)
+                }
             }
 
             lastUsbConnectionInfo = camera
@@ -317,11 +321,31 @@ class ConnectionManager(
             )
         )
         appLogger.info("ConnectionManager", "Requesting permission for attached USB camera: ${device.deviceName}")
+        _connectionState.value = ConnectionState.Connecting(ConnectionType.USB)
         requestUsbPermission(device)
+        if (usbMtpClient.hasUsbPermission(device)) {
+            scope.launch {
+                connect(pendingUsbCamera.get() ?: CameraInfo(
+                    name = buildUsbCameraName(device),
+                    address = device.deviceName,
+                    type = ConnectionType.USB
+                ))
+            }
+        } else if (usbManager.deviceList.containsKey(device.deviceName)) {
+            scheduleUsbPermissionRecheck(device)
+        } else {
+            _connectionState.value = ConnectionState.Disconnected
+        }
     }
 
     fun handleUsbPermissionResult(device: UsbDevice, granted: Boolean) {
-        if (!usbMtpClient.isCameraDevice(device)) {
+        val requestWasPending = synchronized(usbPermissionRequestLock) {
+            pendingUsbPermissionRequests.remove(device.deviceName)
+        }
+        val attachedDevice = usbManager.deviceList[device.deviceName]
+            ?.takeIf { it.deviceId == device.deviceId }
+            ?: return
+        if (!usbMtpClient.isCameraDevice(attachedDevice)) {
             appLogger.info(
                 "ConnectionManager",
                 "USB permission result ignored for non-camera device: ${device.deviceName}"
@@ -337,12 +361,21 @@ class ConnectionManager(
             address = device.deviceName,
             type = ConnectionType.USB
         )
+        val permissionGranted = usbMtpClient.hasUsbPermission(attachedDevice)
         val usbDiagnostics = UsbConnectionInspector.inspect(
-            device = device,
-            permissionGranted = granted
+            device = attachedDevice,
+            permissionGranted = permissionGranted
         )
+        if (granted != permissionGranted) {
+            appLogger.debug("ConnectionManager", "USB permission result refreshed from system state")
+        }
 
-        if (granted) {
+        if (permissionGranted) {
+            val currentState = _connectionState.value
+            val connectedDevice = (currentState as? ConnectionState.Connected)?.device as? UsbDevice
+            if (connectedDevice?.deviceName == device.deviceName ||
+                (!requestWasPending && isUsbConnecting(currentState))
+            ) return
             appLogger.info(
                 "ConnectionManager",
                 "USB permission granted. Retrying connection for ${device.deviceName}"
@@ -376,6 +409,9 @@ class ConnectionManager(
     }
 
     fun handleUsbDeviceDetached(device: UsbDevice) {
+        synchronized(usbPermissionRequestLock) {
+            pendingUsbPermissionRequests.remove(device.deviceName)
+        }
         val currentState = _connectionState.value
         val currentUsbDevice = (currentState as? ConnectionState.Connected)?.device as? UsbDevice
         val matchesCurrent = currentUsbDevice?.deviceName == device.deviceName
@@ -393,17 +429,33 @@ class ConnectionManager(
     }
 
     private fun requestUsbPermission(device: UsbDevice) {
-        val intent = Intent(ACTION_USB_PERMISSION).apply {
-            setPackage(context.packageName)
-            setClassName(context.packageName, "com.pixgo.app.receiver.UsbPermissionReceiver")
+        synchronized(usbPermissionRequestLock) {
+            if (usbManager.deviceList[device.deviceName]?.deviceId != device.deviceId) return
+            if (usbManager.hasPermission(device)) {
+                pendingUsbPermissionRequests.remove(device.deviceName)
+                return
+            }
+            if (!pendingUsbPermissionRequests.add(device.deviceName)) {
+                appLogger.debug("ConnectionManager", "USB permission request is already pending")
+                return
+            }
+            try {
+                val intent = Intent(ACTION_USB_PERMISSION).apply {
+                    setPackage(context.packageName)
+                    setClassName(context.packageName, "com.pixgo.app.receiver.UsbPermissionReceiver")
+                }
+                val pendingIntent = android.app.PendingIntent.getBroadcast(
+                    context,
+                    device.deviceId,
+                    intent,
+                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                usbManager.requestPermission(device, pendingIntent)
+            } catch (e: Exception) {
+                pendingUsbPermissionRequests.remove(device.deviceName)
+                throw e
+            }
         }
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
-            context,
-            0,
-            intent,
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        usbManager.requestPermission(device, pendingIntent)
     }
 
     private fun scheduleUsbPermissionRecheck(device: UsbDevice) {
@@ -416,6 +468,10 @@ class ConnectionManager(
                 ?.takeIf { it.deviceName == requestedDeviceName }
                 ?: return@launch
             if (!usbMtpClient.hasUsbPermission(currentDevice)) return@launch
+            val requestStillPending = synchronized(usbPermissionRequestLock) {
+                pendingUsbPermissionRequests.remove(requestedDeviceName)
+            }
+            if (!requestStillPending) return@launch
 
             appLogger.info(
                 "ConnectionManager",

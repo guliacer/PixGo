@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="asset_grid_columns">1 行に %1$d 枚</string>
+    <string name="asset_grid_choose_columns">グリッド表示、1 行に %1$d 枚。列数を選択</string>
+    <string name="asset_grid_columns_short">%1$d 列</string>
+    <string name="asset_grid_columns_control">写真グリッドの列数</string>
+</resources>

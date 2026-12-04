@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="asset_viewer_title">Photo preview</string>
+    <string name="asset_viewer_count">%1$d / %2$d · Double-tap to zoom</string>
+    <string name="asset_viewer_close">Back to library</string>
+    <string name="asset_viewer_details">Photo details</string>
+    <string name="asset_viewer_close_details">Close details</string>
+    <string name="asset_viewer_favorite">Favorite</string>
+    <string name="asset_viewer_favorited">Favorited</string>
+    <string name="asset_viewer_project">Project</string>
+    <string name="asset_viewer_unassigned">Unassigned</string>
+    <string name="asset_viewer_choose_project">Choose project</string>
+    <string name="asset_viewer_open">Open original</string>
+    <string name="asset_viewer_zoom">Zoom %1$d%%</string>
+    <string name="asset_viewer_captured">Captured</string>
+    <string name="asset_viewer_source">Import source</string>
+    <string name="asset_viewer_location">File location</string>
+    <string name="asset_viewer_count_zoom">%1$d / %2$d · %3$d%%</string>
+    <string name="asset_viewer_filename">File name</string>
+    <string name="asset_viewer_copy_name">Copy file name</string>
+    <string name="asset_viewer_copied">File name copied</string>
+    <string name="asset_viewer_open_location">Open containing folder</string>
+    <string name="asset_viewer_local">Local import</string>
+    <string name="asset_viewer_location_failed">The system file manager could not open this location</string>
+</resources>

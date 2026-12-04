@@ -1,33 +1,17 @@
 package com.pixgo.app.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FabPosition
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
-import com.pixgo.app.ui.theme.PixGoMotion
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+/** Main destinations share system insets with the persistent navigation shell. */
+val LocalPixGoPrimaryDestination = staticCompositionLocalOf { false }
+val LocalPixGoBottomNavigation = staticCompositionLocalOf { false }
+val LocalPixGoBottomNavigationInset = staticCompositionLocalOf { 0.dp }
 
 @Composable
 fun PixGoScaffold(
@@ -39,73 +23,26 @@ fun PixGoScaffold(
     floatingActionButtonPosition: FabPosition = FabPosition.End,
     containerColor: Color = Color.Transparent,
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
-    contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    contentWindowInsets: WindowInsets = if (LocalPixGoBottomNavigation.current) WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) else ScaffoldDefaults.contentWindowInsets,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDarkBackdrop = colorScheme.background.luminance() < 0.5f
-    val backdrop = if (isDarkBackdrop) {
-        Brush.verticalGradient(
-            colors = listOf(
-                colorScheme.background,
-                colorScheme.background
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                colorScheme.background,
-                colorScheme.surface.copy(alpha = 0.96f),
-                colorScheme.primaryContainer.copy(alpha = 0.10f),
-                colorScheme.surfaceVariant.copy(alpha = 0.24f),
-                colorScheme.background
-            )
-        )
-    }
-    var entered by remember { mutableStateOf(false) }
-    val enterAlpha by animateFloatAsState(
-        targetValue = if (entered) 1f else 0.96f,
-        animationSpec = tween(
-            durationMillis = PixGoMotion.MEDIUM_DURATION,
-            easing = PixGoMotion.StandardDecelerateEasing
-        )
+    val floatingBottom = LocalPixGoBottomNavigationInset.current
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = topBar,
+        bottomBar = bottomBar,
+        snackbarHost = snackbarHost,
+        floatingActionButton = floatingActionButton,
+        floatingActionButtonPosition = floatingActionButtonPosition,
+        containerColor = if (containerColor == Color.Transparent) MaterialTheme.colorScheme.background else containerColor,
+        contentColor = contentColor,
+        contentWindowInsets = contentWindowInsets,
+        content = { padding ->
+            content(PaddingValues(start = padding.calculateStartPadding(direction), top = padding.calculateTopPadding(),
+                end = padding.calculateEndPadding(direction), bottom = padding.calculateBottomPadding() + floatingBottom))
+        }
     )
-    val enterScale by animateFloatAsState(
-        targetValue = if (entered) 1f else 0.992f,
-        animationSpec = tween(
-            durationMillis = PixGoMotion.MEDIUM_DURATION,
-            easing = PixGoMotion.EmphasizedDecelerateEasing
-        )
-    )
-
-    LaunchedEffect(Unit) {
-        entered = true
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(backdrop)
-    ) {
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha = enterAlpha
-                    scaleX = enterScale
-                    scaleY = enterScale
-                },
-            topBar = topBar,
-            bottomBar = bottomBar,
-            snackbarHost = snackbarHost,
-            floatingActionButton = floatingActionButton,
-            floatingActionButtonPosition = floatingActionButtonPosition,
-            containerColor = containerColor,
-            contentColor = contentColor,
-            contentWindowInsets = contentWindowInsets,
-            content = content
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,30 +53,20 @@ fun PixGoTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDarkTopBar = colorScheme.background.luminance() < 0.5f
-    val topBarContainerColor = if (isDarkTopBar) {
-        colorScheme.background
-    } else {
-        colorScheme.surface.copy(alpha = 0.94f)
-    }
-    val topBarScrolledContainerColor = if (isDarkTopBar) {
-        colorScheme.background
-    } else {
-        colorScheme.surface.copy(alpha = 0.98f)
-    }
-
+    val primaryDestination = LocalPixGoPrimaryDestination.current
     TopAppBar(
         modifier = modifier.fillMaxWidth(),
-        title = title,
-        navigationIcon = navigationIcon,
+        title = {
+            CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)) { title() }
+        },
+        navigationIcon = { if (!primaryDestination) navigationIcon() },
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = topBarContainerColor,
-            scrolledContainerColor = topBarScrolledContainerColor,
-            titleContentColor = colorScheme.onSurface,
-            navigationIconContentColor = colorScheme.primary,
-            actionIconContentColor = colorScheme.primary
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+            actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     )
 }

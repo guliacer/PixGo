@@ -90,7 +90,9 @@ class TransferOrchestrator @Inject constructor(
         if (files.isEmpty()) {
             return EnqueueResult(success = false, message = context.getString(R.string.transfer_error_no_files))
         }
-        com.pixgo.app.core.file.FileSaveHelper.cleanupStagingDirectory(context)
+        val retainedPaths = transferTaskRepository.getHistorySnapshot()
+            .flatMap { it.destinationPaths }.toSet()
+        FileSaveHelper.cleanupStagingDirectory(context, retainedPaths = retainedPaths)
 
         val autoIncrementalEnabled = settingsRepository.autoIncremental.first()
         val currentSourceContext = transferSourceResolver.currentSourceContext()
@@ -332,20 +334,19 @@ class TransferOrchestrator @Inject constructor(
                                         warningMessage = message
                                     )
                                 }
+                                val finalHistoryPaths = buildFinalHistoryDestinationPaths(resolvedTask, finalizationResult)
+                                if (finalHistoryPaths.isNotEmpty()) {
+                                    transferTaskRepository.updateDestinationPaths(resolvedTask.id, finalHistoryPaths)
+                                }
                                 if (finalizationResult.success) {
-                                    val finalHistoryPaths = buildFinalHistoryDestinationPaths(resolvedTask, finalizationResult)
-                                    if (finalHistoryPaths.isNotEmpty()) {
-                                        transferTaskRepository.updateDestinationPaths(resolvedTask.id, finalHistoryPaths)
-                                    }
                                     transferTaskRepository.markCompleted(resolvedTask.id, finalState)
                                     finalizationResult.warningMessage?.let { warning ->
                                         appLogger.warning("TransferOrchestrator", warning)
                                     }
-                                    val stagingPaths = finalizationResult.finalizedFiles.map { it.localPath }
-                                        .filter { it.contains("transfer-staging") }
-                                    if (stagingPaths.isNotEmpty()) {
-                                        cleanupStagingFiles(resolvedTask)
-                                    }
+                                    cleanupStagingFiles(
+                                        resolvedTask,
+                                        retainedPaths = finalizationResult.finalizedFiles.map { it.localPath }.toSet()
+                                    )
                                     val galleryPaths = finalizationResult.finalizedFiles.map { it.localPath }
                                         .filter { !it.contains("transfer-staging") }
                                     if (galleryPaths.isNotEmpty()) {
@@ -762,15 +763,15 @@ internal fun selectFinalHistoryDestinationPath(
     finalizedLocalPath: String?,
     fallbackPath: String
 ): String {
-    return galleryAbsolutePath?.takeIf { it.isNotBlank() }
-        ?: finalizedLocalPath?.takeIf { it.isNotBlank() }
+    return finalizedLocalPath?.takeIf { it.isNotBlank() }
+        ?: galleryAbsolutePath?.takeIf { it.isNotBlank() }
         ?: fallbackPath
 }
 
-internal fun cleanupStagingFiles(task: QueuedTransferTask) {
+internal fun cleanupStagingFiles(task: QueuedTransferTask, retainedPaths: Set<String> = emptySet()) {
     task.destinationPaths.forEach { destinationPath ->
         val file = File(destinationPath)
-        if (file.exists() && file.absolutePath.contains("transfer-staging")) {
+        if (file.exists() && file.absolutePath.contains("transfer-staging") && file.absolutePath !in retainedPaths) {
             runCatching { file.delete() }
         }
     }

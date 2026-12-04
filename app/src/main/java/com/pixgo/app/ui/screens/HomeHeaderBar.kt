@@ -7,6 +7,8 @@ import com.pixgo.app.ui.components.HapticIconButton
 import com.pixgo.app.ui.components.PixGoWordmarkLogo
 import com.pixgo.app.ui.icons.Icon
 import com.pixgo.app.ui.icons.PixGoIcons
+import com.pixgo.app.R
+import com.pixgo.app.ui.localization.pixGoStringResource
 import com.pixgo.app.ui.localization.localizedText
 
 @Composable
@@ -34,7 +36,7 @@ internal fun PermissionStatusButton(
     ) {
         Icon(
             imageVector = PixGoIcons.Permission,
-            contentDescription = localizedText("权限授权", "Grant permissions", "権限を許可")
+            contentDescription = pixGoStringResource(R.string.permission_audit_title)
         )
     }
 }

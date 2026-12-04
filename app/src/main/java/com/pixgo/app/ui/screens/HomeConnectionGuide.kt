@@ -1,5 +1,19 @@
 package com.pixgo.app.ui.screens
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import com.pixgo.app.R
+import com.pixgo.app.core.file.CameraFile
+import com.pixgo.app.ui.components.StudioActionTile
+import com.pixgo.app.ui.localization.pixGoStringResource as stringResource
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.RepeatMode
@@ -70,321 +84,64 @@ internal fun ConnectionGuide(
     onFtpClick: () -> Unit,
     showUsbButton: Boolean,
     showFtpButton: Boolean,
-    isConnecting: Boolean = false
+    isConnecting: Boolean = false,
+    onPhotographyClick: () -> Unit = {},
+    images: List<CameraFile> = emptyList(),
+    thumbnails: Map<String, Bitmap> = emptyMap(),
+    onRequestThumbnail: (CameraFile, Int) -> Unit = { _, _ -> },
+    onOpenImage: (CameraFile) -> Unit = {}
 ) {
     var tipsExpanded by remember { mutableStateOf(false) }
-    val adaptiveLayout = rememberPixGoAdaptiveLayout()
-    val adaptiveTheme = adaptiveLayout.resolutionTheme
-    val heroLogoSize = when {
-        adaptiveLayout.isShortScreen -> 64.dp
-        adaptiveLayout.isExpanded -> 104.dp
-        adaptiveLayout.isSmallScreen -> 76.dp
-        else -> 86.dp
-    }
-    val actionButtonHeight = if (adaptiveLayout.isShortScreen) 42.dp else adaptiveTheme.actionButtonHeight
-    val actionButtonMinWidth = if (adaptiveLayout.isTabletTheme) 260.dp else 0.dp
-    val actionGroupMaxWidth = when {
-        adaptiveLayout.isSmallScreen -> 210.dp
-        adaptiveLayout.isMainstreamPhone -> 220.dp
-        adaptiveLayout.isTabletTheme -> 280.dp
-        else -> 300.dp
-    }
-    val useTwoPaneLayout = adaptiveLayout.isTabletTheme && !adaptiveLayout.isShortScreen
-
-    var animationReady by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(600)
-        animationReady = true
-    }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "breathing")
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (animationReady) 1.08f else 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2400, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "iconScale"
-    )
-    val expandRotation by animateFloatAsState(
-        targetValue = if (tipsExpanded) 180f else 0f,
-        animationSpec = tween(300),
-        label = "expandRotation"
-    )
-
-    val guideModifier = Modifier
-        .fillMaxSize()
-        .then(
-            if (adaptiveLayout.isShortScreen) {
-                Modifier.verticalScroll(rememberScrollState())
-            } else {
-                Modifier
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pixgoContentWidth(PixGoLayout.pageMaxWidth),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.studio_home_title).replace('\n', ' '), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.studio_home_subtitle), style = MaterialTheme.typography.bodySmall)
+                Text(if (isConnecting) localizedText("正在连接相机…", "Connecting to camera…", "カメラに接続中…") else stringResource(R.string.studio_not_connected),
+                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
             }
-        )
-        .padding(vertical = if (adaptiveLayout.isShortScreen) PixGoSpacing.small else PixGoSpacing.none)
-
-    Box(
-        modifier = guideModifier,
-        contentAlignment = if (adaptiveLayout.isShortScreen) Alignment.TopCenter else Alignment.Center
-    ) {
-        if (useTwoPaneLayout) {
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = PixGoSpacing.large)
-                    .widthIn(max = adaptiveLayout.resolutionTheme.galleryMaxWidth)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(PixGoSpacing.doubleExtraLarge),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HomeConnectionHero(
-                    heroLogoSize = heroLogoSize,
-                    scale = scale,
-                    modifier = Modifier.weight(1f)
-                )
-                HomeConnectionControls(
-                    onTransferHistoryClick = onTransferHistoryClick,
-                    onUsbClick = onUsbClick,
-                    onFtpClick = onFtpClick,
-                    showUsbButton = showUsbButton,
-                    showFtpButton = showFtpButton,
-                    isConnecting = isConnecting,
-                    actionButtonHeight = actionButtonHeight,
-                    actionButtonMinWidth = actionButtonMinWidth,
-                    actionButtonMaxWidth = actionGroupMaxWidth,
-                    tipsMaxWidth = adaptiveTheme.actionButtonMaxWidth,
-                    controlGap = adaptiveTheme.controlGap,
-                    tipsExpanded = tipsExpanded,
-                    expandRotation = expandRotation,
-                    onToggleTips = { tipsExpanded = !tipsExpanded },
-                    modifier = Modifier
-                        .weight(1f)
-                        .widthIn(max = adaptiveTheme.actionButtonMaxWidth)
-                )
+        }
+        Text(stringResource(R.string.studio_import), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (showUsbButton) StudioActionTile(stringResource(R.string.studio_usb), stringResource(R.string.studio_usb_hint),
+                PixGoIcons.Usb, onUsbClick, Modifier.weight(1f).testTag(PixGoTestTags.HOME_USB_CONNECT), enabled = !isConnecting)
+            if (showFtpButton) StudioActionTile(stringResource(R.string.studio_ftp), stringResource(R.string.studio_ftp_hint),
+                PixGoIcons.Storage, onFtpClick, Modifier.weight(1f).testTag(PixGoTestTags.HOME_FTP_RECEIVE))
+        }
+        Surface(onClick = onPhotographyClick, modifier = Modifier.testTag(PixGoTestTags.HOME_PHOTOGRAPHY), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(PixGoIcons.PhotoLibrary, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.studio_library_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.studio_library_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(PixGoIcons.ChevronRight, null, Modifier.size(18.dp))
             }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.studio_recent), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = onTransferHistoryClick, modifier = Modifier.testTag(PixGoTestTags.HOME_TRANSFERRED_PHOTOS)) { Text(stringResource(R.string.studio_view_all)) }
+        }
+        if (images.isEmpty()) {
+            Text(stringResource(R.string.studio_no_recent), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            Column(
-                modifier = Modifier
-                    .padding(horizontal = PixGoSpacing.small)
-                    .pixgoContentWidth(PixGoLayout.cardMaxWidth),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                HomeConnectionHero(
-                    heroLogoSize = heroLogoSize,
-                    scale = scale
-                )
-                Spacer(modifier = Modifier.height(PixGoSpacing.large))
-                HomeConnectionControls(
-                    onTransferHistoryClick = onTransferHistoryClick,
-                    onUsbClick = onUsbClick,
-                    onFtpClick = onFtpClick,
-                    showUsbButton = showUsbButton,
-                    showFtpButton = showFtpButton,
-                    isConnecting = isConnecting,
-                    actionButtonHeight = actionButtonHeight,
-                    actionButtonMinWidth = actionButtonMinWidth,
-                    actionButtonMaxWidth = actionGroupMaxWidth,
-                    tipsMaxWidth = adaptiveTheme.actionButtonMaxWidth,
-                    controlGap = adaptiveTheme.controlGap,
-                    tipsExpanded = tipsExpanded,
-                    expandRotation = expandRotation,
-                    onToggleTips = { tipsExpanded = !tipsExpanded },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun HomeConnectionHero(
-    heroLogoSize: Dp,
-    scale: Float,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        HomeLogoImage(
-            size = heroLogoSize,
-            modifier = Modifier.scale(scale),
-            contentDescription = localizedText("PixGo 标志", "PixGo logo", "PixGo ロゴ")
-        )
-        Spacer(modifier = Modifier.height(PixGoSpacing.extraLarge))
-        Text(
-            text = localizedText("连接你的相机", "Connect your camera", "カメラを接続する"),
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(PixGoSpacing.small))
-        Text(
-            text = localizedText(
-                "USB 有线导入 · FTP 无线接收",
-                "USB wired import · FTP wireless receive",
-                "USB 有線取り込み · FTP 無線受信"
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-internal fun HomeConnectionControls(
-    onTransferHistoryClick: () -> Unit,
-    onUsbClick: () -> Unit,
-    onFtpClick: () -> Unit,
-    showUsbButton: Boolean,
-    showFtpButton: Boolean,
-    isConnecting: Boolean,
-    actionButtonHeight: Dp,
-    actionButtonMinWidth: Dp,
-    actionButtonMaxWidth: Dp,
-    tipsMaxWidth: Dp,
-    controlGap: Dp,
-    tipsExpanded: Boolean,
-    expandRotation: Float,
-    onToggleTips: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            if (rememberPixGoAdaptiveLayout().isShortScreen) {
-                PixGoSpacing.mediumLarge
-            } else {
-                PixGoSpacing.extraLarge
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(min = actionButtonMinWidth, max = actionButtonMaxWidth)
-                .fillMaxWidth()
-                .padding(horizontal = PixGoSpacing.small),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(controlGap)
-        ) {
-            if (showUsbButton) {
-                HapticButton(
-                    onClick = onUsbClick,
-                    enabled = !isConnecting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(actionButtonHeight)
-                        .testTag(PixGoTestTags.HOME_USB_CONNECT),
-                    colors = homeActionButtonColors(
-                        lightContainerColor = MaterialTheme.colorScheme.primary,
-                        lightContentColor = MaterialTheme.colorScheme.onPrimary,
-                        darkContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        darkContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        disabledContainerAlpha = 1f,
-                        disabledContentAlpha = 1f
-                    ),
-                    shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    disabledAlpha = 1f
-                ) {
-                    val buttonContentColor = LocalContentColor.current
-                    if (isConnecting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = buttonContentColor
-                        )
-                    } else {
-                        Icon(
-                            PixGoIcons.Usb,
-                            contentDescription = null,
-                            modifier = Modifier.size(PixGoIconDefaults.DefaultSize),
-                            tint = buttonContentColor,
-                            allowPngTint = true
-                        )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                itemsIndexed(images.take(8), key = { _, file -> file.path }) { index, file ->
+                    LaunchedEffect(file.path) { onRequestThumbnail(file, index) }
+                    Surface(onClick = { onOpenImage(file) }, modifier = Modifier.size(108.dp), shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        val bitmap = thumbnails[file.path]
+                        if (bitmap != null && !bitmap.isRecycled) Image(bitmap.asImageBitmap(), file.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        else Box(contentAlignment = Alignment.Center) { Icon(PixGoIcons.Photo, null, Modifier.size(26.dp)) }
                     }
-                    Spacer(modifier = Modifier.width(PixGoSpacing.medium))
-                    Text(
-                        if (isConnecting) localizedText("正在连接...", "Connecting...", "接続中…")
-                        else localizedText("USB 连接", "Connect with USB", "USB で接続"),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium
-                    )
                 }
-            }
-
-            if (showFtpButton) {
-                HapticFilledTonalButton(
-                    onClick = onFtpClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(actionButtonHeight)
-                        .testTag(PixGoTestTags.HOME_FTP_RECEIVE),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ),
-                    shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        PixGoIcons.Storage,
-                        contentDescription = null,
-                        modifier = Modifier.size(PixGoIconDefaults.DefaultSize),
-                        tint = MaterialTheme.colorScheme.primary,
-                        allowPngTint = true
-                    )
-                    Spacer(modifier = Modifier.width(PixGoSpacing.medium))
-                    Text(
-                        localizedText("FTP 接收", "Receive with FTP", "FTP で受信"),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-            HapticOutlinedButton(
-                onClick = onTransferHistoryClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(actionButtonHeight)
-                    .testTag(PixGoTestTags.HOME_TRANSFERRED_PHOTOS),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
-                ),
-                lifted = false,
-                shape = MaterialTheme.shapes.medium,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                Icon(
-                    PixGoIcons.PhotoLibrary,
-                    contentDescription = null,
-                    modifier = Modifier.size(PixGoIconDefaults.DefaultSize),
-                    tint = MaterialTheme.colorScheme.primary,
-                    allowPngTint = true
-                )
-                Spacer(modifier = Modifier.width(PixGoSpacing.medium))
-                Text(
-                    localizedText("已传输照片", "Transferred Photos", "転送済み写真"),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium
-                )
             }
         }
-
-        HomeConnectionTips(
-            tipsExpanded = tipsExpanded,
-            expandRotation = expandRotation,
-            onToggleTips = onToggleTips,
-            showUsbButton = showUsbButton,
-            showFtpButton = showFtpButton,
-            modifier = Modifier.widthIn(max = tipsMaxWidth)
-        )
+        HomeConnectionTips(tipsExpanded, if (tipsExpanded) 180f else 0f, { tipsExpanded = !tipsExpanded }, showUsbButton, showFtpButton)
+        Spacer(Modifier.height(12.dp))
     }
 }
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_phone_photos">从手机相册选择</string>
+    <string name="ai_existing_photos">已有素材</string>
+    <string name="ai_library_source">从素材库选择原图</string>
+    <string name="ai_library_reference">从素材库选择参考图</string>
+    <string name="ai_search_photos">搜索照片名称</string>
+    <string name="ai_library_empty_photos">暂无可用素材，可以从手机相册添加照片。</string>
+    <string name="ai_importing_photos">正在读取照片…</string>
+    <string name="ai_photo_import_failed">照片暂时无法读取，请重新从相册选择。</string>
+    <string name="ai_photo_import_size">照片超过 20 MiB，请选择较小的照片。</string>
+    <string name="ai_photo_import_format">这张照片无法解码，请选择其他照片。</string>
+    <string name="ai_photo_already_selected">这张照片已选为原图或参考图，请选择其他照片。</string>
+</resources>

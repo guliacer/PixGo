@@ -2,6 +2,9 @@
 
 package com.pixgo.app.ui.screens
 
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.compose.animation.core.Spring
@@ -60,60 +63,14 @@ internal fun SectionCard(
     content: @Composable () -> Unit
 ) {
     val adaptiveLayout = rememberPixGoAdaptiveLayout()
-    val adaptiveTheme = adaptiveLayout.resolutionTheme
-
-    Card(
-        modifier = Modifier
-            .pixgoContentWidth(adaptiveTheme.cardMaxWidth)
-            .padding(horizontal = adaptiveLayout.pagePadding),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
-    ) {
-        val accentBrush = Brush.verticalGradient(
-            colors = listOf(
-                MaterialTheme.colorScheme.primary,
-                MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f),
-                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f)
-            )
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawRect(
-                        brush = accentBrush,
-                        size = Size(width = 4.dp.toPx(), height = size.height)
-                    )
-                }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 4.dp)
-                    .padding(
-                        horizontal = adaptiveTheme.sectionHorizontalPadding,
-                        vertical = adaptiveTheme.sectionVerticalPadding
-                    ),
-                verticalArrangement = Arrangement.spacedBy(adaptiveTheme.sectionGap)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(PixGoSpacing.extraSmall)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
-                }
-                content()
-            }
+    Column(Modifier.pixgoContentWidth(adaptiveLayout.resolutionTheme.cardMaxWidth).padding(horizontal = adaptiveLayout.pagePadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
         }
     }
 }
@@ -137,7 +94,7 @@ internal fun SettingSwitchRow(
         .clip(rowShape)
         .clickable { onCheckedChange(!checked) }
         .padding(
-            vertical = adaptiveTheme.rowVerticalPadding,
+            vertical = 10.dp,
             horizontal = adaptiveTheme.rowHorizontalPadding
         )
 
@@ -169,7 +126,7 @@ internal fun SettingSwitchRow(
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (adaptiveLayout.isNarrowCompact) 3 else 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -215,7 +172,7 @@ internal fun SettingActionRow(
         .clip(rowShape)
         .clickable { onClick() }
         .padding(
-            vertical = adaptiveTheme.rowVerticalPadding,
+            vertical = 10.dp,
             horizontal = adaptiveTheme.rowHorizontalPadding
         )
 
@@ -249,7 +206,7 @@ internal fun SettingActionRow(
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (adaptiveLayout.isNarrowCompact) 3 else 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -321,7 +278,7 @@ internal fun <T> ChoiceChipGroup(
                                     )
                                 } else Modifier
                             )
-                            .padding(vertical = adaptiveTheme.rowVerticalPadding),
+                            .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -372,7 +329,7 @@ internal fun <T> ChoiceChipGroup(
                                 }
                             )
                             .padding(
-                                vertical = adaptiveTheme.rowVerticalPadding,
+                                vertical = 10.dp,
                                 horizontal = adaptiveTheme.sectionHorizontalPadding
                             ),
                         verticalAlignment = Alignment.CenterVertically

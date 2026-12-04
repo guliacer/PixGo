@@ -150,13 +150,7 @@ fun TransferHistoryScreenContent(
         topBar = {
             PixGoTopAppBar(
                 title = {
-                    TransferHistoryTopBarTitle(
-                        showGalleryControls = recentSavedImages.isNotEmpty(),
-                        galleryViewMode = galleryViewMode,
-                        gallerySortBy = gallerySortBy,
-                        onViewModeChange = onViewModeChange,
-                        onSortChange = onSortChange
-                    )
+                    Text(localizedText("传输记录", "Transfer history", "転送履歴"))
                 },
                 navigationIcon = {
                     HapticIconButton(onClick = onBackClick) {
@@ -211,6 +205,13 @@ fun TransferHistoryScreenContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PixGoSpacing.medium)
             ) {
+                    TransferHistoryTopBarTitle(
+                        showGalleryControls = recentSavedImages.isNotEmpty(),
+                        galleryViewMode = galleryViewMode,
+                        gallerySortBy = gallerySortBy,
+                        onViewModeChange = onViewModeChange,
+                        onSortChange = onSortChange
+                    )
                 TransferMediaGallery(
                     files = recentSavedImages,
                     viewMode = galleryViewMode,

@@ -1,7 +1,13 @@
 package com.pixgo.app.core.transfer
 
+import android.content.Context
+import com.pixgo.app.R
+import dagger.hilt.android.qualifiers.ApplicationContext
+
+import com.pixgo.app.core.asset.AssetLibraryRepository
 import com.pixgo.app.core.data.SettingsRepository
 import com.pixgo.app.core.file.CameraFile
+import com.pixgo.app.core.gallery.GalleryCloudSyncRepository
 import com.pixgo.app.core.file.FileChecksum
 import com.pixgo.app.core.file.FileManager
 import com.pixgo.app.core.file.FileSaveHelper
@@ -14,6 +20,7 @@ import java.io.File
 import java.io.FileInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -45,10 +52,13 @@ private data class FinalizedPathResult(
 
 @Singleton
 class TransferImportFinalizer @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val fileSaveHelper: FileSaveHelper,
     private val settingsRepository: SettingsRepository,
     private val incrementalImportManager: IncrementalImportManager,
-    private val appLogger: AppLogger
+    private val appLogger: AppLogger,
+    private val galleryCloudSyncRepository: GalleryCloudSyncRepository,
+    private val assetLibraryRepository: AssetLibraryRepository
 ) {
     private val galleryPublishSemaphore = Semaphore(4)
 
@@ -95,10 +105,6 @@ class TransferImportFinalizer @Inject constructor(
             item.copy(contentHash = contentHash)
         }
 
-        val importedCameraFiles = finalizedFiles.map { item ->
-            buildImportedCameraFile(item, File(item.localPath))
-        }
-
         val hasGalleryEntries = finalizedFiles.any { it.galleryEntry != null }
 
         val pathResult = if (hasGalleryEntries) {
@@ -112,12 +118,54 @@ class TransferImportFinalizer @Inject constructor(
             finalizeLegacyPath(finalizedFiles, autoSyncGalleryEnabled, warnings)
         }
         val resolvedFinalizedFiles = finalizedFiles.map { item ->
-            pathResult.pathByOriginalLocalPath[item.localPath]
-                ?.let { finalPath -> item.copy(localPath = finalPath) }
-                ?: item
+            val resolved = File(pathResult.pathByOriginalLocalPath[item.localPath] ?: item.localPath)
+            if (fileSaveHelper.isTemporaryImportFile(resolved)) {
+                val recovered = fileSaveHelper.preserveImportedFile(resolved)
+                if (recovered != null) {
+                    warnings += context.getString(R.string.transfer_warning_recovery_saved)
+                    item.copy(localPath = recovered.absolutePath)
+                } else {
+                    item.copy(localPath = resolved.absolutePath)
+                }
+            } else {
+                item.copy(localPath = resolved.absolutePath)
+            }
+        }
+        if (resolvedFinalizedFiles.any { item ->
+                val file = File(item.localPath)
+                !file.isFile || file.length() <= 0L || fileSaveHelper.isTemporaryImportFile(file)
+            }
+        ) {
+            return TransferImportFinalizationResult(
+                success = false,
+                importedCount = 0,
+                galleryPublishedCount = pathResult.galleryPublishedCount,
+                finalizedFiles = resolvedFinalizedFiles,
+                warningMessage = context.getString(R.string.transfer_error_recovery_failed)
+            )
         }
 
-        incrementalImportManager.markAsImported(importedCameraFiles)
+        // 只能在最终本地路径确定后登记，避免把相机源路径当成本地素材文件。
+        val importedCameraFiles = resolvedFinalizedFiles.map { item ->
+            buildImportedCameraFile(item, File(item.localPath))
+        }
+        runCatching { incrementalImportManager.markAsImported(importedCameraFiles) }
+            .onFailure { error ->
+                warnings += context.getString(R.string.transfer_warning_history_not_updated)
+                appLogger.warning("TransferImportFinalizer", "Import index update failed: ${error.javaClass.simpleName}")
+            }
+        runCatching { assetLibraryRepository.registerImportedFiles(resolvedFinalizedFiles) }
+            .onSuccess { result ->
+                if (result.failureCount > 0) {
+                    warnings += "${result.failureCount} imported file(s) could not be added to the asset library."
+                }
+            }
+            .onFailure { error ->
+                warnings += "Imported files were saved, but the asset library could not be updated."
+                appLogger.warning("TransferImportFinalizer", "Asset registration failed: ${error.javaClass.simpleName}")
+            }
+        runCatching { galleryCloudSyncRepository.enqueueFinalized(resolvedFinalizedFiles) }
+            .onFailure { error -> appLogger.warning("TransferImportFinalizer", "Cloud upload queue enqueue failed: ${error.javaClass.simpleName}") }
         appLogger.info(
             "TransferImportFinalizer",
             "Finalized ${finalizedFiles.size} files"
@@ -180,8 +228,7 @@ class TransferImportFinalizer @Inject constructor(
                 val finalPath = entry.absolutePath.takeIf { it.isNotBlank() } ?: item.localPath
                 pathUpdates[item.localPath] = finalPath
                 galleryPublishedCount++
-                val shouldDeleteLocal = localFile.absolutePath.contains("transfer-staging") ||
-                    localFile.absolutePath.contains("ftp-inbox")
+                val shouldDeleteLocal = fileSaveHelper.isTemporaryImportFile(localFile)
                 if (shouldDeleteLocal && localFile.absolutePath != finalPath) {
                     runCatching { localFile.delete() }
                 }
@@ -289,10 +336,18 @@ class TransferImportFinalizer @Inject constructor(
         val localFile = File(item.localPath)
         // publishToGallery 返回 MediaStore 实际落盘路径（可能与 buildDestinationFile 不一致，
         // 例如 Photo → Pictures/Photo），必须用它写回历史记录，否则传输历史存在性检查会过滤掉。
-        val publishedFile = fileSaveHelper.publishToGallery(
-            file = localFile,
-            mimeType = fileSaveHelper.getMimeType(localFile.name)
-        )
+        val publishedFile = try {
+            fileSaveHelper.publishToGallery(
+                file = localFile,
+                mimeType = fileSaveHelper.getMimeType(localFile.name)
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // 逐文件隔离发布异常，保留本批此前已确定的最终路径，并继续保存当前原件。
+            appLogger.warning("TransferImportFinalizer", "Gallery publish failed: ${error.javaClass.simpleName}")
+            null
+        }
 
         return if (publishedFile != null) {
             val finalPath = publishedFile.absolutePath
@@ -316,8 +371,7 @@ class TransferImportFinalizer @Inject constructor(
     }
 
     private fun isEphemeralImportPath(file: File): Boolean {
-        val path = file.absolutePath
-        return path.contains("transfer-staging") || path.contains("ftp-inbox")
+        return fileSaveHelper.isTemporaryImportFile(file)
     }
 }
 

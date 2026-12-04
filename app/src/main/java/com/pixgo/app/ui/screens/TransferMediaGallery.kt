@@ -878,7 +878,7 @@ private fun SubtleGalleryControlChip(
 }
 
 @Composable
-private fun Modifier.rememberTransferZoomModifier(
+internal fun Modifier.rememberTransferZoomModifier(
     gestureKey: Int,
     thumbnailScale: Float,
     onThumbnailScaleChange: (Float) -> Unit,
@@ -1323,7 +1323,7 @@ internal fun resolveTransferGalleryLayoutMetrics(
 }
 
 @Composable
-private fun TransferThumbnailRequestEffect(
+internal fun TransferThumbnailRequestEffect(
     file: CameraFile,
     requestedEdgePx: Int,
     onRequestThumbnail: (CameraFile, Int) -> Unit
@@ -1334,7 +1334,7 @@ private fun TransferThumbnailRequestEffect(
 }
 
 @Composable
-private fun TransferThumbnailCard(
+internal fun TransferThumbnailCard(
     file: CameraFile,
     thumbnailBitmap: Bitmap?,
     rating: Int,

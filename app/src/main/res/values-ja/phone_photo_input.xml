@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_phone_photos">端末の写真から選択</string>
+    <string name="ai_existing_photos">素材ライブラリ</string>
+    <string name="ai_library_source">素材から元の写真を選択</string>
+    <string name="ai_library_reference">素材から参考写真を選択</string>
+    <string name="ai_search_photos">写真名を検索</string>
+    <string name="ai_library_empty_photos">素材がありません。端末から写真を追加できます。</string>
+    <string name="ai_importing_photos">写真を読み込み中…</string>
+    <string name="ai_photo_import_failed">写真を読み込めませんでした。端末の写真から選び直してください。</string>
+    <string name="ai_photo_import_size">写真が 20 MiB を超えています。小さい写真を選択してください。</string>
+    <string name="ai_photo_import_format">写真をデコードできません。別の写真を選択してください。</string>
+    <string name="ai_photo_already_selected">この写真はすでに元の写真または参考写真として選択されています。別の写真を選択してください。</string>
+</resources>

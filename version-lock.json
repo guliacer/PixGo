@@ -1,24 +1,24 @@
 {
-    "applicationId":  "com.pixgo.app",
-    "versionName":  "1.0.1",
-    "versionCode":  2,
-    "minSdk":  29,
-    "compileSdk":  36,
-    "targetSdk":  36,
-    "buildTools":  "36.1.0",
-    "javaTarget":  17,
-    "databaseVersion":  10,
-    "toolchain":  {
-                      "agp":  "8.9.3",
-                      "gradle":  "8.11.1",
-                      "kotlin":  "2.1.20",
-                      "ksp":  "2.1.20-1.0.31",
-                      "composeBom":  "2025.05.01",
-                      "hilt":  "2.55",
-                      "room":  "2.7.0"
-                  },
-    "versionCatalogSha256":  "ae3263812bf754825dcf59217a6b54f0a93c5684f05cd4716cf393bbf83d2d14",
-    "databaseSchemaSha256":  "2dce9f333010e2ccf58efb0344e217ad6206dda01b67f07d3c086407811770a0",
-    "lockedOn":  "2026-12-02",
-    "textHashFormat":  "utf8-lf"
+  "applicationId": "com.pixgo.app",
+  "versionName": "1.0.1",
+  "versionCode": 2,
+  "minSdk": 29,
+  "compileSdk": 36,
+  "targetSdk": 36,
+  "buildTools": "36.1.0",
+  "javaTarget": 17,
+  "databaseVersion": 14,
+  "toolchain": {
+    "agp": "8.9.3",
+    "gradle": "8.11.1",
+    "kotlin": "2.1.20",
+    "ksp": "2.1.20-1.0.31",
+    "composeBom": "2025.05.01",
+    "hilt": "2.55",
+    "room": "2.7.0"
+  },
+  "versionCatalogSha256": "c026e060aa6692a7ce41f7204fe10d08e90bd4d9445c44a9222970817ebd07d3",
+  "databaseSchemaSha256": "c1ced313548cbd93dc8d94d7d2a81aa58fc2cb8ac04b24c33104d1e24927c61a",
+  "lockedOn": "2026-12-03",
+  "textHashFormat": "utf8-lf"
 }

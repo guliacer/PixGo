@@ -12,6 +12,8 @@ activity-compose = "1.9.3"
 navigation-compose = "2.9.0"
 hilt-navigation-compose = "1.2.0"
 work-runtime-ktx = "2.10.0"
+appauth = "0.11.1"
+hilt-androidx = "1.2.0"
 libaums = "0.10.0"
 ftpserver-core = "1.2.0"
 mina-core = "2.2.4"
@@ -49,6 +51,9 @@ room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 
 work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work-runtime-ktx" }
+appauth = { group = "net.openid", name = "appauth", version.ref = "appauth" }
+hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "hilt-androidx" }
+hilt-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "hilt-androidx" }
 libaums = { group = "me.jahnen.libaums", name = "core", version.ref = "libaums" }
 ftpserver-core = { group = "org.apache.ftpserver", name = "ftpserver-core", version.ref = "ftpserver-core" }
 mina-core = { group = "org.apache.mina", name = "mina-core", version.ref = "mina-core" }

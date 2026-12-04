@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ftp_save_location_change">保存先を変更</string>
+    <string name="ftp_save_location_updated">保存先を更新しました</string>
+    <string name="ftp_save_location_failed">保存先を変更できませんでした。書き込み可能なフォルダを選択し直してください。</string>
+</resources>

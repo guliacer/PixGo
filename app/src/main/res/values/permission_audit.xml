@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_audit_title">权限状态</string>
+    <string name="permission_audit_ready">已允许所需权限，无需重复授权。</string>
+    <string name="permission_audit_needed">仅为尚未允许的功能申请权限。</string>
+    <string name="permission_audit_usb_description">连接相机后检查该设备的访问权限；已授权时直接连接。</string>
+    <string name="permission_audit_done">完成</string>
+    <string name="permission_audit_grant_missing">授权缺少的权限</string>
+    <string name="permission_audit_granted">已授权</string>
+    <string name="permission_audit_partial">部分允许</string>
+    <string name="permission_audit_usb_waiting">待连接</string>
+    <string name="permission_audit_usb_grant_when_connected">连接时授权</string>
+</resources>

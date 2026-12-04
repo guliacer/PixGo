@@ -13,6 +13,10 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 object PixGoIcons {
+    val Visibility = namedIcon("Visibility")
+    val VisibilityOff = namedIcon("VisibilityOff")
+    val MoreHoriz = namedIcon("MoreHoriz")
+    val TextModel = namedIcon("TextModel")
     val Home = Icons.Rounded.Home
     val Settings = Icons.Rounded.Settings
     val Refresh = Icons.Rounded.Refresh

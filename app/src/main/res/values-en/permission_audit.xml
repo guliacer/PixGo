@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_audit_title">Permission status</string>
+    <string name="permission_audit_ready">The required access is allowed. No further permission request is needed.</string>
+    <string name="permission_audit_needed">Only missing permissions will be requested.</string>
+    <string name="permission_audit_usb_description">Access is checked for the connected camera. An authorized camera connects directly.</string>
+    <string name="permission_audit_done">Done</string>
+    <string name="permission_audit_grant_missing">Allow missing access</string>
+    <string name="permission_audit_granted">Allowed</string>
+    <string name="permission_audit_partial">Limited access</string>
+    <string name="permission_audit_usb_waiting">Not connected</string>
+    <string name="permission_audit_usb_grant_when_connected">On connection</string>
+</resources>

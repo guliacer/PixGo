@@ -120,6 +120,10 @@ class HomeViewModel @Inject constructor(
     }
 
     fun connectUsbCamera() {
+        if (usbConnectJob?.isActive == true || connectionManager.connectionState.value is ConnectionState.Connecting) {
+            appLogger.debug("HomeViewModel", "USB connection is already in progress")
+            return
+        }
         appLogger.info("HomeViewModel", "Connecting to USB camera")
         _dismissedConnectionErrorMessage.value = null
         usbConnectJob?.cancel()

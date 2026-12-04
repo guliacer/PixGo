@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connection_help_title">接続の確認</string>
+    <string name="connection_help_recheck">再確認</string>
+    <string name="connection_help_retry">再接続</string>
+    <string name="connection_help_connecting">カメラに接続中…</string>
+    <string name="connection_help_checking">接続を確認中…</string>
+    <string name="connection_help_ready">再接続できます</string>
+    <string name="connection_help_ready_hint">接続の確認が完了しました。下のボタンで再試行できます。</string>
+    <string name="connection_help_no_camera">カメラが見つかりません</string>
+    <string name="connection_help_no_camera_hint">カメラとスマートフォンを接続し、もう一度お試しください。</string>
+    <string name="connection_help_failed">接続が完了していません</string>
+    <string name="connection_help_failed_hint">以下の項目を確認してから再試行してください。</string>
+    <string name="connection_help_next">接続前の確認</string>
+    <string name="connection_help_cable">カメラの電源を入れ、データ転送対応のケーブルまたは OTG アダプターで接続してください。</string>
+    <string name="connection_help_mode">カメラの USB モードを %1$s またはファイル転送に設定してください。</string>
+    <string name="connection_help_details">診断の詳細</string>
+    <string name="connection_help_hide_details">詳細を閉じる</string>
+    <string name="connection_help_type">接続方式</string>
+    <string name="connection_help_brand">カメラのブランド</string>
+    <string name="connection_help_camera">カメラ</string>
+    <string name="connection_help_mode_label">推奨モード</string>
+    <string name="connection_help_address">デバイスアドレス</string>
+    <string name="connection_help_vendor">ベンダー ID</string>
+    <string name="connection_help_system">システム情報</string>
+    <string name="connection_help_logs">ログを表示</string>
+    <string name="connection_help_autofix">修復を試す</string>
+</resources>

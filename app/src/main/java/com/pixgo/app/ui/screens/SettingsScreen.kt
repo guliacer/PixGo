@@ -2,6 +2,10 @@
 
 package com.pixgo.app.ui.screens
 
+import com.pixgo.app.ui.components.StudioPageHeading
+import com.pixgo.app.ui.localization.pixGoStringResource
+import com.pixgo.app.R
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -84,7 +88,8 @@ fun SettingsScreen(
     onBackClick: () -> Unit,
     onBatteryOptimizationClick: () -> Unit,
     onCacheClearClick: (() -> Unit)? = null,
-    onFeedbackClick: () -> Unit = {}
+    onFeedbackClick: () -> Unit = {},
+    onAiSettingsClick: () -> Unit = {}
 ) {
     val settings by viewModel.settings.collectAsState()
     val latestUpdateInfo by viewModel.latestUpdateInfo.collectAsState()
@@ -191,6 +196,20 @@ fun SettingsScreen(
             contentPadding = PaddingValues(vertical = PixGoSpacing.medium)
         ) {
             item(key = "spacer_top") { Spacer(modifier = Modifier.height(PixGoSpacing.small)) }
+
+            item(key = "studio_intro") {
+                StudioPageHeading(localizedText("偏好与连接", "Preferences & connections", "環境設定と接続"), pixGoStringResource(R.string.studio_settings_hint), Modifier.padding(horizontal = 24.dp))
+            }
+
+            item(key = "ai_models") {
+                SectionCard(title = com.pixgo.app.ui.localization.pixGoStringResource(com.pixgo.app.R.string.ai_services_title),
+                    subtitle = com.pixgo.app.ui.localization.pixGoStringResource(com.pixgo.app.R.string.ai_title)) {
+                    androidx.compose.material3.TextButton(onClick = onAiSettingsClick,
+                        modifier = Modifier.testTag(PixGoTestTags.AI_CONFIGURE)) {
+                        Text(com.pixgo.app.ui.localization.pixGoStringResource(com.pixgo.app.R.string.ai_configure))
+                    }
+                }
+            }
 
             item(key = "connection") {
                 SectionCard(

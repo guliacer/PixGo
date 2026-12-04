@@ -6,18 +6,21 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.pixgo.app.core.connection.usb.UsbConnectionInspector
 
 @Stable
 sealed class PermissionStatus {
     object Granted : PermissionStatus()
     object Denied : PermissionStatus()
     object ShouldShowRationale : PermissionStatus()
+    object NotConnected : PermissionStatus()
 }
 
 class PermissionManager(private val context: Context) {
@@ -49,7 +52,7 @@ class PermissionManager(private val context: Context) {
     }
 
     fun checkStoragePermission(): PermissionStatus {
-        val hasMediaAccess = checkMediaPermission() == PermissionStatus.Granted
+        val hasMediaAccess = checkMediaPermission() != PermissionStatus.Denied
         val hasFileManagement = checkFileManagementPermission() == PermissionStatus.Granted
         return if (hasMediaAccess && hasFileManagement) {
             PermissionStatus.Granted
@@ -59,46 +62,25 @@ class PermissionManager(private val context: Context) {
     }
 
     fun checkMediaPermission(): PermissionStatus {
-        val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            arrayOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO,
-                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-            )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            arrayOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO
-            )
-        } else {
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        if (hasFullMediaAccess()) return PermissionStatus.Granted
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val hasGrantedMedia = isPermissionGranted(Manifest.permission.READ_MEDIA_IMAGES) ||
+                isPermissionGranted(Manifest.permission.READ_MEDIA_VIDEO)
+            val hasSelectedMedia = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                isPermissionGranted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            if (hasGrantedMedia || hasSelectedMedia) return PermissionStatus.ShouldShowRationale
         }
-
-        val granted = permissions.all { permission ->
-            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-        }
-
-        if (granted) return PermissionStatus.Granted
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val hasPartialAccess = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-            ) == PackageManager.PERMISSION_GRANTED
-            if (hasPartialAccess) {
-                return PermissionStatus.ShouldShowRationale
-            }
-        }
-
         return PermissionStatus.Denied
     }
 
     fun hasFullMediaAccess(): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            isPermissionGranted(Manifest.permission.READ_MEDIA_IMAGES) &&
+                isPermissionGranted(Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            isPermissionGranted(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
-        return checkMediaPermission() == PermissionStatus.Granted
     }
 
     fun checkFileManagementPermission(): PermissionStatus {
@@ -107,7 +89,7 @@ class PermissionManager(private val context: Context) {
         }
         // Android 13+ (API 33+): MANAGE_EXTERNAL_STORAGE 不再要求，改用细粒度媒体权限
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return if (hasFullMediaAccess()) {
+            return if (checkMediaPermission() != PermissionStatus.Denied) {
                 PermissionStatus.Granted
             } else {
                 PermissionStatus.Denied
@@ -129,54 +111,64 @@ class PermissionManager(private val context: Context) {
         }
     }
 
-    fun checkUsbPermission(): PermissionStatus {
-        return PermissionStatus.Granted
+    fun checkUsbPermission(deviceName: String? = null): PermissionStatus {
+        val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val cameras = usbManager.deviceList.values.filter { device ->
+            (deviceName.isNullOrBlank() || device.deviceName == deviceName) &&
+                UsbConnectionInspector.isCameraDevice(device)
+        }
+        return when {
+            cameras.isEmpty() -> PermissionStatus.NotConnected
+            cameras.all(usbManager::hasPermission) -> PermissionStatus.Granted
+            else -> PermissionStatus.Denied
+        }
     }
 
-    fun requestStoragePermission(activity: Activity, requestCode: Int) {
-        val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            arrayOf(
+    fun getMissingMediaPermissions(): Array<String> {
+        if (hasFullMediaAccess()) return emptyArray()
+        val permissions = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> listOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
             )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-        } else {
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> listOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO
+            )
+            else -> listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
+        return permissions.filterNot(::isPermissionGranted).toTypedArray()
+    }
 
-        ActivityCompat.requestPermissions(activity, permissions, requestCode)
+    fun getMissingNotificationPermissions(): Array<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !isPermissionGranted(Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            emptyArray()
+        }
+    }
+
+    fun getMissingRuntimePermissions(): Array<String> {
+        // A selected-media grant is usable. Expand it only after an explicit media-card action.
+        val mediaPermissions = if (checkMediaPermission() == PermissionStatus.Denied) {
+            getMissingMediaPermissions()
+        } else {
+            emptyArray()
+        }
+        return mediaPermissions + getMissingNotificationPermissions()
+    }
+
+    fun requestStoragePermission(activity: Activity, requestCode: Int) {
+        val missing = getMissingMediaPermissions()
+        if (missing.isNotEmpty()) ActivityCompat.requestPermissions(activity, missing, requestCode)
     }
 
     fun requestAllPermissions(activity: Activity, requestCode: Int) {
-        val permissions = mutableListOf<String>()
-
-        if (checkMediaPermission() != PermissionStatus.Granted) {
-            permissions.addAll(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    listOf(
-                        Manifest.permission.READ_MEDIA_IMAGES,
-                        Manifest.permission.READ_MEDIA_VIDEO,
-                        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-                    )
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-                } else {
-                    listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-                }
-            )
-        }
-
-        if (checkNotificationPermission() != PermissionStatus.Granted &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        ) {
-            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-
-        if (permissions.isNotEmpty()) {
-            ActivityCompat.requestPermissions(activity, permissions.toTypedArray(), requestCode)
-        }
+        val missing = getMissingRuntimePermissions()
+        if (missing.isNotEmpty()) ActivityCompat.requestPermissions(activity, missing, requestCode)
     }
 
     fun createManageAllFilesAccessIntent(): Intent? {
@@ -197,6 +189,10 @@ class PermissionManager(private val context: Context) {
 
         return Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
             .takeIf { it.resolveActivity(context.packageManager) != null }
+    }
+
+    private fun isPermissionGranted(permission: String): Boolean {
+        return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun checkPermission(permission: String): PermissionStatus {
